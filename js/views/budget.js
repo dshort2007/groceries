@@ -10,6 +10,7 @@ let editing = false;
 let showQuiet = false; // envelopes with nothing going on are tucked away
 const revealed = new Set(); // groups whose tucked-away envelopes are showing
 let incomeOpen = false;
+let covering = null; // id of the overspent envelope being covered
 
 // Which groups are expanded, remembered on this device. '*' means all.
 const OPEN_KEY = 'budget-open';
@@ -65,6 +66,20 @@ function setAssigned(envelopeId, amount) {
   for (const extra of extras) db.remove(extra.id);
   db.put('assign', { ...first, week: start, envelopeId, amount: amount ?? 0 });
   rerender();
+}
+
+// Cover an overspent envelope: assign it enough to get back to $0.00.
+// The money comes from Left to assign ('left') or out of another envelope.
+function cover(envelopeId, from, rows) {
+  const row = rows.get(envelopeId);
+  let amount = -row.available;
+  if (from !== 'left') {
+    const source = rows.get(from);
+    amount = Math.min(amount, Math.max(0, source.available));
+    setAssigned(from, Math.round((source.assigned - amount) * 100) / 100);
+  }
+  covering = null;
+  setAssigned(envelopeId, Math.round((row.assigned + amount) * 100) / 100);
 }
 
 // Brings in a setup file: accounts, envelopes, debts and bills. Items can
@@ -123,7 +138,7 @@ function renderEmpty() {
   );
 }
 
-function renderEnvelope(e, row, target) {
+function renderEnvelope(e, row, target, rows) {
   if (editing) {
     const update = (field, value) => { db.put('envelope', { ...e, [field]: value }); rerender(); };
     return h(
@@ -178,7 +193,26 @@ function renderEnvelope(e, row, target) {
       { class: 'envelope-name' },
       h('div', {}, e.name),
       notes.length > 0 && h('div', { class: 'muted small' }, notes.join(' · ')),
-      goal && h('span', { class: 'meter', role: 'img', 'aria-label': `${Math.round(goal.share * 100)}% of the goal` }, h('span', { style: `width:${goal.share * 100}%` }))
+      goal && h('span', { class: 'meter', role: 'img', 'aria-label': `${Math.round(goal.share * 100)}% of the goal` }, h('span', { style: `width:${goal.share * 100}%` })),
+      row.available < -0.004 &&
+        (covering === e.id
+          ? h(
+              'div',
+              { class: 'cover' },
+              h(
+                'select',
+                { 'aria-label': `Cover ${e.name} from`, onchange: (ev) => ev.target.value && cover(e.id, ev.target.value, rows) },
+                h('option', { value: '' }, `Cover ${money(-row.available)} from…`),
+                h('option', { value: 'left' }, 'Left to assign'),
+                db
+                  .all('envelope')
+                  .filter((o) => o.id !== e.id && rows.get(o.id)?.available > 0.004)
+                  .sort((x, y) => x.name.localeCompare(y.name))
+                  .map((o) => h('option', { value: o.id }, `${o.name} (${money(rows.get(o.id).available)})`))
+              ),
+              h('button', { class: 'link', onclick: () => ((covering = null), rerender()) }, 'Cancel')
+            )
+          : h('button', { class: 'link small', onclick: () => ((covering = e.id), rerender()) }, `Overspent by ${money(-row.available)}. Cover it`))
     ),
     h('input', {
       type: 'number',
@@ -238,35 +272,44 @@ const monthly = budgetMode() === 'month';
   // Money assigned to later weeks or months is waiting on later pay, so it
   // is set aside when asking whether THIS period's plan is covered.
   const later = budget.assignedLater;
-  const afterPay = Math.round((left + later + coming) * 100) / 100;
-  const planningAhead = left < -0.004 && (coming > 0 || later > 0);
-  const tone = left > 0.004 ? 'todo' : left >= -0.004 ? 'done' : planningAhead && afterPay >= -0.004 ? 'ahead' : 'over';
+  const word = monthly ? 'month' : 'week';
+  // The headline is what's left for THIS period: money already assigned to
+  // later ones is waiting on later pay, so it isn't held against this one.
+  const here = Math.round((left + later) * 100) / 100;
+  const afterPay = Math.round((here + coming) * 100) / 100;
+  const tone = here > 0.004 ? 'todo' : here >= -0.004 ? 'done' : afterPay >= -0.004 ? 'ahead' : 'over';
   const summary = h(
     'div',
     { class: 'card left ' + tone },
-    h('div', { class: 'muted small' }, 'Left to assign'),
-    h('div', { class: 'big' }, money(left)),
+    h('div', { class: 'muted small' }, `Left to assign this ${word}`),
+    h('div', { class: 'big' }, money(here)),
     h(
       'p',
       { class: 'small' },
       tone === 'ahead'
         ? "You've planned ahead of your pay. That's fine for planning; the money isn't there to spend until it arrives."
         : tone === 'over'
-          ? planningAhead
-            ? `Even with the pay expected this ${monthly ? 'month' : 'week'}, you've assigned more than you'll have by then. Take some back out, or move it to a later ${monthly ? 'month' : 'week'}.`
+          ? coming > 0
+            ? `Even with the pay expected this ${word}, you've assigned more than you'll have by then. Take some back out, or move it to a later ${word}.`
             : "You've assigned more than you have. Take some back out of an envelope."
           : tone === 'todo'
             ? 'Give every dollar a job: keep assigning until this reaches $0.00.'
             : 'Every dollar has a job.'
     ),
-    (coming > 0 || (later > 0 && left < -0.004)) &&
+    coming > 0 &&
       h(
         'div',
         { class: 'expected' },
         h('div', { class: 'tx-line' }, h('span', {}, `Expected by ${shortDate(periodEnd)}`), h('strong', {}, money(coming))),
         expected.map((e) => h('div', { class: 'tx-line muted small' }, h('span', {}, `${e.name}, ${shortDate(e.date)}`), h('span', {}, money(e.amount)))),
-        later > 0 && h('div', { class: 'tx-line muted small' }, h('span', {}, `Assigned to later ${monthly ? 'months' : 'weeks'}, not counted here`), h('span', {}, money(later))),
-        h('div', { class: 'tx-line' }, h('span', {}, `Left to plan this ${monthly ? 'month' : 'week'} once it arrives`), h('strong', { class: afterPay < -0.004 ? 'neg' : null }, money(afterPay)))
+        h('div', { class: 'tx-line' }, h('span', {}, 'Left to assign once it arrives'), h('strong', { class: afterPay < -0.004 ? 'neg' : null }, money(afterPay)))
+      ),
+    later > 0 &&
+      h(
+        'div',
+        { class: 'expected muted small' },
+        h('div', { class: 'tx-line' }, h('span', {}, `Already assigned to later ${word}s`), h('span', {}, money(later))),
+        h('div', { class: 'tx-line' }, h('span', {}, 'Left overall, counting those'), h('span', {}, money(left)))
       ),
     left < -0.004 && paydays.length === 0 && h('p', { class: 'muted small' }, 'Planning before payday? Add your paydays under Bills, By paycheck, and expected pay will show here.'),
     incomeOpen
@@ -350,7 +393,7 @@ const monthly = budgetMode() === 'month';
           h('span', { class: 'pill ' + (overspent ? 'neg' : available > 0.004 ? 'pos' : 'muted') }, money(available))
         )
       ),
-      list.map((e) => renderEnvelope(e, budget.rows.get(e.id), targets.get(e.id))),
+      list.map((e) => renderEnvelope(e, budget.rows.get(e.id), targets.get(e.id), budget.rows)),
       hidden > 0 && h('button', { class: 'link more-envelopes', onclick: () => { revealed.add(name); rerender(); } }, `+ ${hidden} unused envelope${hidden === 1 ? '' : 's'}`)
     );
   });

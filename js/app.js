@@ -47,7 +47,10 @@ function render() {
     content = [h('div', { class: 'card' }, h('h2', {}, "This page couldn't be shown"), h('p', { class: 'warn' }, String(err?.message || err)), h('p', { class: 'muted small' }, 'Your data is safe. Send this message to whoever looks after the app.'))];
   }
   main.replaceChildren(...content);
-  if (key) main.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus();
+  // Put the cursor back where it was, but only in boxes you type in. On a
+  // phone, focusing a dropdown again makes its picker pop back open.
+  const again = key && main.querySelector(`[data-key="${CSS.escape(key)}"]`);
+  if (again && again.tagName !== 'SELECT') again.focus();
 }
 
 function goTo(next) {

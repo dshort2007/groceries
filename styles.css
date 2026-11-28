@@ -632,3 +632,7 @@ input[type="date"] { cursor: pointer; }
 
 .payday { display: block; width: 100%; text-align: left; font: inherit; color: inherit; }
 .payday h2 { margin-bottom: 2px; }
+
+.cover { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 4px; }
+.cover select { flex: 1 1 100%; width: 100%; min-width: 0; }
+.envelope-name button.link.small { padding: 0; color: var(--danger); text-align: left; }
