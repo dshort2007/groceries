@@ -285,28 +285,29 @@ const monthly = budgetMode() === 'month';
   const needed = neededLater(afterPay, laterAssigned, laterPay, (date) => budgetPeriod(date).end);
   const free = Math.round((afterPay - needed) * 100) / 100;
   const carried = budget.carriedIn;
-  const tone = here > 0.004 ? (needed > 0.004 && free <= 0.004 && coming === 0 ? 'done' : 'todo') : here >= -0.004 ? 'done' : afterPay >= -0.004 ? 'ahead' : 'over';
+  // With pay still expected this period, the headline counts it: that's the
+  // number you're planning against. What's in hand today sits underneath.
+  const planning = coming > 0;
+  const head = planning ? afterPay : here;
+  const waiting = planning && here < -0.004 ? ` ${money(Math.min(-here, coming))} of what's assigned is waiting on pay that hasn't arrived, so it isn't there to spend yet.` : '';
+  const tone = head > 0.004 ? (needed > 0.004 && free <= 0.004 ? 'done' : 'todo') : head >= -0.004 ? 'done' : 'over';
   const summary = h(
     'div',
     { class: 'card left ' + tone },
-    h('div', { class: 'muted small' }, `Left to assign this ${word}`),
-    h('div', { class: 'big' }, money(here)),
+    h('div', { class: 'muted small' }, planning ? `Left to plan this ${word}, counting expected pay` : `Left to assign this ${word}`),
+    h('div', { class: 'big' }, money(head)),
     h(
       'p',
       { class: 'small' },
-      tone === 'ahead'
-        ? "You've planned ahead of your pay. That's fine for planning; the money isn't there to spend until it arrives."
-        : tone === 'over'
-          ? coming > 0
-            ? `Even with the pay expected this ${word}, you've assigned more than you'll have by then. Take some back out, or move it to a later ${word}.`
-            : "You've assigned more than you have. Take some back out of an envelope."
-          : needed > 0.004 && here > 0.004
-            ? free > 0.004
+      tone === 'over'
+        ? planning
+          ? `Even with the pay expected this ${word}, you've assigned more than you'll have by then. Take some back out, or move it to a later ${word}.`
+          : "You've assigned more than you have. Take some back out of an envelope."
+        : needed > 0.004 && head > 0.004
+          ? (free > 0.004
               ? `${money(needed)} of this is needed for plans in later ${word}s. ${money(free)} is free to assign.`
-              : `All of this is needed for plans in later ${word}s, so leave it unassigned and it carries over.`
-            : tone === 'todo'
-              ? 'Give every dollar a job: keep assigning until this reaches $0.00.'
-              : 'Every dollar has a job.'
+              : `All of this is needed for plans in later ${word}s, so leave it unassigned and it carries over.`) + waiting
+          : (tone === 'todo' ? 'Give every dollar a job: keep assigning until this reaches $0.00.' : 'Every dollar has a job.') + waiting
     ),
     Math.abs(carried) > 0.004 &&
       h(
@@ -322,7 +323,7 @@ const monthly = budgetMode() === 'month';
         { class: 'expected' },
         h('div', { class: 'tx-line' }, h('span', {}, `Expected by ${shortDate(periodEnd)}`), h('strong', {}, money(coming))),
         expected.map((e) => h('div', { class: 'tx-line muted small' }, h('span', {}, `${e.name}, ${shortDate(e.date)}`), h('span', {}, money(e.amount)))),
-        h('div', { class: 'tx-line' }, h('span', {}, 'Left to assign once it arrives'), h('strong', { class: afterPay < -0.004 ? 'neg' : null }, money(afterPay)))
+        h('div', { class: 'tx-line' }, h('span', {}, 'In hand today, before that pay'), h('strong', { class: here < -0.004 ? 'neg' : null }, money(here)))
       ),
     later > 0 &&
       h(

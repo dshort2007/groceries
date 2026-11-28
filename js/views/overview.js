@@ -101,11 +101,12 @@ function looseEnds(d) {
 
   // Judged on this week or month alone: money already assigned to later
   // periods is waiting on later pay.
-  const left = d.here;
-  if (left < -0.004) {
+  // With pay still expected this period, the plan is judged counting it.
+  const left = d.coming > 0 ? d.afterPay : d.here;
+  if (d.here < -0.004) {
     // Planning ahead of a paycheck isn't a problem; assigning more than
     // even the expected pay will cover is.
-    if (d.afterPay >= -0.004) add('budget', `You've planned ${money(-left)} ahead of pay that's still to come. It isn't there to spend until it arrives.`, 'info');
+    if (d.afterPay >= -0.004) add('budget', `You've planned ${money(-d.here)} ahead of pay that's still to come. It isn't there to spend until it arrives.`, 'info');
     else add('budget', `You've assigned ${money(-d.afterPay)} more than you'll have this ${d.periodWord}${d.coming > 0 ? ', even with expected pay' : ''}. Take it back out of an envelope, or move it to a later ${d.periodWord}.`, 'urgent');
   }
   // The cash check: bills that fall due before the next paycheck lands.
@@ -121,7 +122,7 @@ function looseEnds(d) {
   }
 
   if (d.budget.needsEnvelope > 0) add('tx', `${plural(d.budget.needsEnvelope, 'transaction')} ${d.budget.needsEnvelope === 1 ? 'needs' : 'need'} an envelope.`);
-  if (left > 0.004 && d.needed <= 0.004) add('budget', `${money(left)} is waiting to be assigned to envelopes.`);
+  if (left > 0.004 && d.needed <= 0.004) add('budget', `${money(left)} is waiting to be ${d.coming > 0 ? 'planned, counting expected pay' : 'assigned to envelopes'}.`);
   else if (left > 0.004 && d.free > 0.004) add('budget', `${money(d.free)} is free to assign. The other ${money(d.needed)} left this ${d.periodWord} is needed for later ${d.periodWord}s.`);
 
   const matched = new Set(d.accounts.map((a) => a.plaidAccountId).filter(Boolean));
@@ -275,7 +276,7 @@ export function renderOverview() {
   const d = gather();
   const ends = looseEnds(d);
   const ideas = suggestions(d);
-  const left = d.here;
+  const left = d.coming > 0 ? d.afterPay : d.here;
   const dueTotal = d.sum([...d.overdue, ...d.dueSoon], (b) => Number(b.amount) || 0);
   const debtTotal = d.sum(d.owing, (x) => x.balance);
   const plan = d.owing.length ? payoffPlan(d.owing, d.extra, debtStrategy()) : null;
@@ -295,7 +296,7 @@ export function renderOverview() {
       'div',
       { class: 'tiles' },
       tile('In the bank', money(d.cash), d.cardsOwed > 0.004 ? `${money(d.cardsOwed)} owed on cards` : plural(d.accounts.filter((a) => a.type !== 'credit').length, 'account'), 'tx', 'bank'),
-      tile(`Left to assign this ${d.periodWord}`, money(left), left > 0.004 ? (d.needed > 0.004 ? `${money(d.needed)} needed for later ${d.periodWord}s` : 'Waiting for a job') : left >= -0.004 ? 'Every dollar has a job' : d.afterPay >= -0.004 ? `Covered by pay due this ${d.periodWord}` : `${money(-d.afterPay)} short this ${d.periodWord}`, 'budget', 'budget'),
+      tile(`Left to ${d.coming > 0 ? 'plan' : 'assign'} this ${d.periodWord}`, money(left), left > 0.004 ? (d.needed > 0.004 ? `${money(d.needed)} needed for later ${d.periodWord}s` : d.coming > 0 ? 'Counting expected pay' : 'Waiting for a job') : left >= -0.004 ? 'Every dollar has a job' : `${money(-left)} short this ${d.periodWord}`, 'budget', 'budget'),
       tile('Due in 7 days', money(dueTotal), d.overdue.length ? `${plural(d.dueSoon.length + d.overdue.length, 'bill')}, ${d.overdue.length} overdue` : plural(d.dueSoon.length, 'bill'), 'bills', 'bills'),
       tile('Debt', money(debtTotal), plan && !plan.never ? `Debt-free about ${when(plan.months)}` : plural(d.owing.length, 'debt'), 'debts', 'debts')
     ),
