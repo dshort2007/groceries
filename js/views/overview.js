@@ -3,7 +3,7 @@
 // tabs show; nothing is stored.
 
 import { h, icon, money, goTo } from '../ui.js';
-import { today, addDays, weekStart, budgetFor, accountBalances, debtStatus, payoffPlan, parts, monthlyTargets, billMonthly, goalStatus, suggestBills, priceChanges, expectedIncome, untilPayday } from '../money.js';
+import { today, addDays, weekStart, budgetFor, accountBalances, debtStatus, payoffPlan, parts, monthlyTargets, billMonthly, goalStatus, suggestBills, priceChanges, expectedIncome, untilPayday, neededLater } from '../money.js';
 import { bankSummary } from './bank.js';
 import { budgetPeriod } from './shared.js';
 import { when, span, SETTINGS_ID, debtStrategy, planPayment } from './debts.js';
@@ -80,8 +80,13 @@ function gather() {
   const here = Math.round((budget.leftToAssign + budget.assignedLater) * 100) / 100;
   const afterPay = Math.round((here + coming) * 100) / 100;
   const payday = untilPayday(paychecks, bills, txs, cash, now);
+  // How much of what's left this period the later plans depend on.
+  const laterAssigned = db.all('assign').filter((a) => a.week > periodEnd);
+  const lastPlanned = laterAssigned.reduce((max, a) => (a.week > max ? a.week : max), periodEnd);
+  const neededForLater = neededLater(afterPay, laterAssigned, laterAssigned.length ? expectedIncome(paychecks, txs, addDays(periodEnd, 1), budgetPeriod(lastPlanned).end, now) : [], (date) => budgetPeriod(date).end);
+  const free = Math.round((afterPay - neededForLater) * 100) / 100;
 
-  return { expected, coming, here, afterPay, payday, hasPaydays: paychecks.length > 0, periodStart: week, periodEnd, periodWord: periodEnd > addDays(week, 7) ? 'month' : 'week', now, month, live, txs, accounts, budget, cash, cardsOwed, bills, overdue, dueSoon, shortEnvelopes, debts, owing, extra, groups: [...groups.values()], sum };
+  return { expected, coming, here, afterPay, needed: neededForLater, free, payday, hasPaydays: paychecks.length > 0, periodStart: week, periodEnd, periodWord: periodEnd > addDays(week, 7) ? 'month' : 'week', now, month, live, txs, accounts, budget, cash, cardsOwed, bills, overdue, dueSoon, shortEnvelopes, debts, owing, extra, groups: [...groups.values()], sum };
 }
 
 // Things that need doing, most urgent first. Each links to where to fix it.
@@ -116,7 +121,8 @@ function looseEnds(d) {
   }
 
   if (d.budget.needsEnvelope > 0) add('tx', `${plural(d.budget.needsEnvelope, 'transaction')} ${d.budget.needsEnvelope === 1 ? 'needs' : 'need'} an envelope.`);
-  if (left > 0.004) add('budget', `${money(left)} is waiting to be assigned to envelopes.`);
+  if (left > 0.004 && d.needed <= 0.004) add('budget', `${money(left)} is waiting to be assigned to envelopes.`);
+  else if (left > 0.004 && d.free > 0.004) add('budget', `${money(d.free)} is free to assign. The other ${money(d.needed)} left this ${d.periodWord} is needed for later ${d.periodWord}s.`);
 
   const matched = new Set(d.accounts.map((a) => a.plaidAccountId).filter(Boolean));
   const unmatched = bank.items.flatMap((i) => i.accounts.filter((a) => !matched.has(a.id)).map((a) => `${i.institution} ${a.name}`));
@@ -289,7 +295,7 @@ export function renderOverview() {
       'div',
       { class: 'tiles' },
       tile('In the bank', money(d.cash), d.cardsOwed > 0.004 ? `${money(d.cardsOwed)} owed on cards` : plural(d.accounts.filter((a) => a.type !== 'credit').length, 'account'), 'tx', 'bank'),
-      tile(`Left to assign this ${d.periodWord}`, money(left), left > 0.004 ? 'Waiting for a job' : left >= -0.004 ? 'Every dollar has a job' : d.afterPay >= -0.004 ? `Covered by pay due this ${d.periodWord}` : `${money(-d.afterPay)} short this ${d.periodWord}`, 'budget', 'budget'),
+      tile(`Left to assign this ${d.periodWord}`, money(left), left > 0.004 ? (d.needed > 0.004 ? `${money(d.needed)} needed for later ${d.periodWord}s` : 'Waiting for a job') : left >= -0.004 ? 'Every dollar has a job' : d.afterPay >= -0.004 ? `Covered by pay due this ${d.periodWord}` : `${money(-d.afterPay)} short this ${d.periodWord}`, 'budget', 'budget'),
       tile('Due in 7 days', money(dueTotal), d.overdue.length ? `${plural(d.dueSoon.length + d.overdue.length, 'bill')}, ${d.overdue.length} overdue` : plural(d.dueSoon.length, 'bill'), 'bills', 'bills'),
       tile('Debt', money(debtTotal), plan && !plan.never ? `Debt-free about ${when(plan.months)}` : plural(d.owing.length, 'debt'), 'debts', 'debts')
     ),

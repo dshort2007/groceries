@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { weekStart, addDays, addMonths, budgetFor, payoffPlan, readBankCsv, parseCsv, payeeKey, parts, accountBalances, dueAfter, debtStatus, monthlyTargets, billEstimate, findPayment, splitJob, billMonthly, occurrences, paycheckPlan, goalStatus, monthsEnding, monthlyReport, periodOf, suggestBills, priceChanges, netWorth, expectedIncome, untilPayday } from '../js/money.js';
+import { weekStart, addDays, addMonths, budgetFor, payoffPlan, readBankCsv, parseCsv, payeeKey, parts, accountBalances, dueAfter, debtStatus, monthlyTargets, billEstimate, findPayment, splitJob, billMonthly, occurrences, paycheckPlan, goalStatus, monthsEnding, monthlyReport, periodOf, suggestBills, priceChanges, netWorth, expectedIncome, untilPayday, neededLater } from '../js/money.js';
 
 test('weeks start on Friday', () => {
   assert.equal(weekStart('2026-11-27'), '2026-11-27'); // a Friday
@@ -474,4 +474,39 @@ test('checks the bank balance against bills due before the next paycheck', () =>
   assert.equal(late.days, 0);
 
   assert.equal(untilPayday([], bills, [], 100, '2026-12-01'), null);
+});
+
+test('reports money carried in from before the period', () => {
+  const data = {
+    envelopes: [{ id: 'food' }],
+    accounts: [{ type: 'checking', startBalance: 200, startDate: '2026-11-01' }],
+    transactions: [
+      { id: 'a', date: '2026-11-20', amount: 1000, envelopeId: 'income' },
+      { id: 'b', date: '2026-11-28', amount: 500, envelopeId: 'income' },
+    ],
+    assignments: [
+      { week: '2026-11-20', envelopeId: 'food', amount: 300 },
+      { week: '2026-11-27', envelopeId: 'food', amount: 100 },
+      { week: '2026-12-04', envelopeId: 'food', amount: 50 },
+    ],
+  };
+  const now = budgetFor(data, '2026-11-27');
+  assert.equal(now.carriedIn, 900); // 200 + 1000 - 300
+  assert.equal(now.leftToAssign + now.assignedLater, 1300); // 900 + 500 - 100
+  // Next week starts with exactly what this one ended with.
+  assert.equal(budgetFor(data, '2026-12-04').carriedIn, 1300);
+});
+
+test('works out how much of the leftover later weeks depend on', () => {
+  const weekEnd = (date) => addDays(weekStart(date), 6);
+  const later = [{ week: '2026-12-04', amount: 3252.2 }, { week: '2026-12-11', amount: 990 }];
+  const pay = [{ date: '2026-12-04', amount: 2489.77 }, { date: '2026-12-18', amount: 2489.77 }];
+  // Next week is 762.43 short without the carryover; the week after has no pay at all.
+  assert.equal(neededLater(914.3, later, pay, weekEnd), 914.3);
+  assert.equal(neededLater(914.3, later.slice(0, 1), pay, weekEnd), 762.43);
+  // Pay that fully covers the later plans leaves it all free.
+  assert.equal(neededLater(914.3, [{ week: '2026-12-04', amount: 2000 }], pay, weekEnd), 0);
+  // Nothing planned later, or nothing left: nothing is needed.
+  assert.equal(neededLater(914.3, [], pay, weekEnd), 0);
+  assert.equal(neededLater(-50, later, pay, weekEnd), 0);
 });

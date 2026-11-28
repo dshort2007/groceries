@@ -1,7 +1,7 @@
 // The weekly envelope budget.
 
 import { h, money, num, numberField, rerender, goTo } from '../ui.js';
-import { today, addDays, weekStart, budgetFor, monthlyTargets, goalStatus, expectedIncome } from '../money.js';
+import { today, addDays, weekStart, budgetFor, monthlyTargets, goalStatus, expectedIncome, neededLater } from '../money.js';
 import { budgetMode, setBudgetMode, budgetPeriod } from './shared.js';
 import * as db from '../db.js';
 
@@ -277,7 +277,15 @@ const monthly = budgetMode() === 'month';
   // later ones is waiting on later pay, so it isn't held against this one.
   const here = Math.round((left + later) * 100) / 100;
   const afterPay = Math.round((here + coming) * 100) / 100;
-  const tone = here > 0.004 ? 'todo' : here >= -0.004 ? 'done' : afterPay >= -0.004 ? 'ahead' : 'over';
+  // How much of what's left here do the later plans lean on, after the pay
+  // expected in those later periods?
+  const laterAssigned = db.all('assign').filter((a) => a.week > periodEnd);
+  const lastPlanned = laterAssigned.reduce((max, a) => (a.week > max ? a.week : max), periodEnd);
+  const laterPay = later > 0 ? expectedIncome(paydays, db.all('tx'), addDays(periodEnd, 1), budgetPeriod(lastPlanned).end, today()) : [];
+  const needed = neededLater(afterPay, laterAssigned, laterPay, (date) => budgetPeriod(date).end);
+  const free = Math.round((afterPay - needed) * 100) / 100;
+  const carried = budget.carriedIn;
+  const tone = here > 0.004 ? (needed > 0.004 && free <= 0.004 && coming === 0 ? 'done' : 'todo') : here >= -0.004 ? 'done' : afterPay >= -0.004 ? 'ahead' : 'over';
   const summary = h(
     'div',
     { class: 'card left ' + tone },
@@ -292,10 +300,22 @@ const monthly = budgetMode() === 'month';
           ? coming > 0
             ? `Even with the pay expected this ${word}, you've assigned more than you'll have by then. Take some back out, or move it to a later ${word}.`
             : "You've assigned more than you have. Take some back out of an envelope."
-          : tone === 'todo'
-            ? 'Give every dollar a job: keep assigning until this reaches $0.00.'
-            : 'Every dollar has a job.'
+          : needed > 0.004 && here > 0.004
+            ? free > 0.004
+              ? `${money(needed)} of this is needed for plans in later ${word}s. ${money(free)} is free to assign.`
+              : `All of this is needed for plans in later ${word}s, so leave it unassigned and it carries over.`
+            : tone === 'todo'
+              ? 'Give every dollar a job: keep assigning until this reaches $0.00.'
+              : 'Every dollar has a job.'
     ),
+    Math.abs(carried) > 0.004 &&
+      h(
+        'div',
+        { class: 'expected muted small' },
+        h('div', { class: 'tx-line' }, h('span', {}, carried > 0 ? `Carried over from earlier ${word}s` : `Short coming in from earlier ${word}s`), h('span', {}, money(carried))),
+        budget.incomeThisWeek > 0.004 && h('div', { class: 'tx-line' }, h('span', {}, `Income so far this ${word}`), h('span', {}, money(budget.incomeThisWeek))),
+        h('div', { class: 'tx-line' }, h('span', {}, `Assigned this ${word}`), h('span', {}, money(Math.round((here - carried - budget.incomeThisWeek) * 100) / 100)))
+      ),
     coming > 0 &&
       h(
         'div',

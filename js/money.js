@@ -94,6 +94,7 @@ export function budgetFor({ envelopes, transactions, assignments, accounts = [] 
   let incomeThisWeek = 0;
   let assignedTotal = 0;
   let assignedLater = 0; // assigned to weeks or months after this one
+  let carriedIn = 0; // unassigned money brought in from before this period
   let needsEnvelope = 0;
 
   for (const a of assignments) {
@@ -102,6 +103,7 @@ export function budgetFor({ envelopes, transactions, assignments, accounts = [] 
     // comes off what's left to assign. It only reaches the envelope's
     // balance once that period arrives.
     assignedTotal += amount;
+    if (a.week < week) carriedIn -= amount;
     if (a.week > end) {
       assignedLater += amount;
       continue;
@@ -115,6 +117,7 @@ export function budgetFor({ envelopes, transactions, assignments, accounts = [] 
 
   for (const a of accounts) {
     if (a.type !== 'credit' && (a.startDate || '') <= end) income += Number(a.startBalance) || 0;
+    if (a.type !== 'credit' && (a.startDate || '') < week) carriedIn += Number(a.startBalance) || 0;
   }
 
   for (const t of transactions) {
@@ -125,6 +128,7 @@ export function budgetFor({ envelopes, transactions, assignments, accounts = [] 
       if (envelopeId === 'income') {
         income += amount;
         if (t.date >= week) incomeThisWeek += amount;
+        else carriedIn += amount;
         continue;
       }
       const row = rows.get(envelopeId);
@@ -140,6 +144,7 @@ export function budgetFor({ envelopes, transactions, assignments, accounts = [] 
   return {
     leftToAssign: round2(income - assignedTotal),
     assignedLater: round2(assignedLater),
+    carriedIn: round2(carriedIn),
     incomeThisWeek: round2(incomeThisWeek),
     needsEnvelope,
     rows,
@@ -733,4 +738,27 @@ export function untilPayday(paychecks, bills, transactions, cash, now) {
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const billsTotal = round2(due.reduce((sum, b) => sum + b.amount, 0));
   return { next, late: next.date < now, days: Math.max(0, Math.round((Date.parse(next.date) - Date.parse(now)) / 86400000)), bills: due, billsTotal, cash: round2(cash), left: round2(cash - billsTotal) };
+}
+
+// ---------- Is this period's leftover already needed later? ----------
+
+// `left` is what this period will have left once its expected pay is in.
+// `assignments` are those dated after the period and `pay` the paychecks
+// expected after it; `periodEndOf(date)` says which week or month a date
+// falls in. Walks forward one period at a time and returns how much of
+// `left` the later plans lean on: the deepest any later period would dip
+// below zero without it, never more than `left` itself.
+export function neededLater(left, assignments, pay, periodEndOf) {
+  const byPeriod = new Map();
+  const add = (date, amount) => byPeriod.set(periodEndOf(date), (byPeriod.get(periodEndOf(date)) || 0) + amount);
+  for (const a of assignments) add(a.week, -(Number(a.amount) || 0));
+  const last = assignments.reduce((max, a) => (periodEndOf(a.week) > max ? periodEndOf(a.week) : max), '');
+  for (const p of pay) if (p.date <= last) add(p.date, p.amount);
+  let running = 0;
+  let lowest = 0;
+  for (const key of [...byPeriod.keys()].sort()) {
+    running += byPeriod.get(key);
+    if (running < lowest) lowest = running;
+  }
+  return round2(Math.min(Math.max(0, left), -lowest)) + 0; // + 0 turns -0 into 0
 }
