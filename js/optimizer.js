@@ -11,11 +11,17 @@ export function storeIsEligible(store) {
   return !store.requiresMembership || !!store.isMember;
 }
 
-// The per-trip fee (delivery, pickup...) the shopper actually pays here.
-export function storeFee(store) {
+// The per-trip fee (delivery, pickup...) the shopper actually pays here
+// on an order of `subtotal`. A membership can waive it, often only once
+// the order reaches a minimum (store.freeOver); below that, members pay
+// store.feeUnder if one is set, otherwise the normal fee.
+export function storeFee(store, subtotal = Infinity) {
   const fee = Number(store.fee) || 0;
   if (fee <= 0) return 0;
-  if (store.feeWaivedForMembers && store.isMember) return 0;
+  if (store.feeWaivedForMembers && store.isMember) {
+    if (subtotal >= (Number(store.freeOver) || 0)) return 0;
+    return Number(store.feeUnder) > 0 ? Number(store.feeUnder) : fee;
+  }
   return fee;
 }
 
@@ -95,7 +101,7 @@ function buildPlan(stores, items, prices, extraStopCost) {
   const used = [...byStore.values()].filter((s) => s.lines.length > 0);
   for (const s of used) {
     s.subtotal = round2(s.lines.reduce((sum, l) => sum + l.cost, 0));
-    s.fee = storeFee(s.store);
+    s.fee = storeFee(s.store, s.subtotal);
   }
 
   const itemsTotal = round2(used.reduce((sum, s) => sum + s.subtotal, 0));

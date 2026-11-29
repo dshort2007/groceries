@@ -710,7 +710,19 @@ function renderPlanCard(plan, result) {
             h('span', {}, money(l.cost))
           )
         ),
-        s.fee > 0 && h('li', {}, h('span', {}, 'Trip fee'), h('span', {}, money(s.fee)))
+        s.fee > 0 &&
+          h(
+            'li',
+            {},
+            h(
+              'span',
+              {},
+              'Delivery or trip fee',
+              s.store.feeWaivedForMembers && s.store.isMember && s.store.freeOver > s.subtotal &&
+                h('span', { class: 'muted small' }, ` ${money(s.store.freeOver - s.subtotal)} more here makes it free`)
+            ),
+            h('span', {}, money(s.fee))
+          )
       )
     )
   );
@@ -888,6 +900,16 @@ function renderKrogerLink(store) {
   );
 }
 
+// Typical delivery fees, as a starting point to check against the store's
+// own site: the normal fee, the order size where a membership makes it
+// free, and what members pay below that.
+const TYPICAL_FEES = [
+  [/walmart/i, { fee: 7.95, freeOver: 35, feeUnder: 6.99 }],
+  [/sam'?s/i, { fee: 12, freeOver: 50, feeUnder: 8 }],
+  [/kroger/i, { fee: 6.95, freeOver: 35, feeUnder: 0 }],
+];
+const typicalFees = (store) => TYPICAL_FEES.find(([name]) => name.test(store.name || ''))?.[1];
+
 function renderStore(store) {
   const update = (field, value, redraw) => {
     store[field] = value;
@@ -926,7 +948,16 @@ function renderStore(store) {
       h('span', {}, 'Fee per trip $ (delivery, pickup)'),
       h('input', { type: 'number', min: '0', step: 'any', inputMode: 'decimal', value: store.fee || 0, onchange: (e) => update('fee', num(e.target.value) ?? 0, false) })
     ),
+    typicalFees(store) && !(store.fee > 0) &&
+      h('button', { class: 'link', onclick: () => { Object.assign(store, typicalFees(store), { feeWaivedForMembers: true }); save(); rerender(); } }, `Fill in typical ${store.name} delivery fees`),
     hasMembership && check(`${store.membershipName} waives that fee`, 'feeWaivedForMembers'),
+    hasMembership && store.feeWaivedForMembers &&
+      h(
+        'div',
+        { class: 'fields' },
+        h('label', { class: 'field' }, h('span', {}, 'Only on orders over $'), h('input', { type: 'number', min: '0', step: 'any', inputMode: 'decimal', placeholder: 'Any size', value: store.freeOver || '', onchange: (e) => update('freeOver', num(e.target.value) ?? 0, false) })),
+        h('label', { class: 'field' }, h('span', {}, 'Member fee below that $'), h('input', { type: 'number', min: '0', step: 'any', inputMode: 'decimal', placeholder: 'Same fee', value: store.feeUnder || '', onchange: (e) => update('feeUnder', num(e.target.value) ?? 0, false) }))
+      ),
     renderKrogerLink(store),
     h(
       'div',

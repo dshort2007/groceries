@@ -144,3 +144,20 @@ test('compares products of different sizes by price per unit', () => {
   assert.equal(perUnit(2, 'each'), null);
   assert.equal(perUnit(0, '12 ct'), null);
 });
+
+test('a membership waives delivery only once the order is big enough', () => {
+  const walmart = { id: 'w', fee: 7.95, feeWaivedForMembers: true, isMember: true, freeOver: 35, feeUnder: 6.99 };
+  assert.equal(storeFee(walmart, 35), 0);
+  assert.equal(storeFee(walmart, 34.99), 6.99);
+  assert.equal(storeFee({ ...walmart, feeUnder: 0 }, 20), 7.95); // no member rate: the normal fee
+  assert.equal(storeFee({ ...walmart, isMember: false }, 100), 7.95);
+  assert.equal(storeFee({ ...walmart, freeOver: 0 }, 5), 0); // no minimum
+
+  // In a plan: a small order pays the under-minimum fee, a big one doesn't.
+  const item = (id, qty) => ({ id, name: id, qty, unit: 'each' });
+  const small = optimize({ items: [item('a', 1)], stores: [walmart], prices: { a: { w: { price: 10 } } }, settings: {} });
+  assert.equal(small.best.fees, 6.99);
+  assert.equal(small.best.total, 16.99);
+  const big = optimize({ items: [item('a', 4)], stores: [walmart], prices: { a: { w: { price: 10 } } }, settings: {} });
+  assert.equal(big.best.fees, 0);
+});
