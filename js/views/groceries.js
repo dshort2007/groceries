@@ -10,6 +10,7 @@ import { defaultState, normalizeState, newId, stableId } from '../storage.js';
 import { h, money, num, rerender } from '../ui.js';
 import { today } from '../money.js';
 import * as db from '../db.js';
+import { cartPrompt, parseCartReply } from '../cart.js';
 
 // Where the whole planner used to be saved as one lump. Still read once,
 // to move an existing list over.
@@ -245,48 +246,16 @@ function renderLookup(item, store) {
 
 // ---------- Prices from a receipt ----------
 
-let receipt = null; // { storeId, busy, error, lines: [{ name, price, choice, ... }] }
+let receipt = null; // { storeId, error, copied, lines: [{ name, price, choice, ... }] }
 
-// Shrink a screenshot before sending it: it stays readable at this size
-// and it's far quicker to upload.
-async function photoToJpeg(file) {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 2200 / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', 0.82).split(',')[1];
-}
-
-// Reads one or more screenshots of a cart, one after another, and gathers
-// the lines from all of them for checking.
-async function readReceipt(storeId, files) {
-  const lines = [];
-  let store = '';
+// Reads the chatbot's reply that was pasted in, ready for checking.
+function readCart(storeId, text) {
   try {
-    for (const [done, file] of files.entries()) {
-      receipt = { storeId, busy: true, done, total: files.length };
-      rerender();
-      let image;
-      try {
-        image = await photoToJpeg(file);
-      } catch {
-        throw new Error("That picture couldn't be opened. Try another screenshot.");
-      }
-      const reply = await db.callFunction('receipt', { action: 'read', image, items: state.items.map((i) => ({ id: i.id, name: i.name })) });
-      if (!Array.isArray(reply?.lines)) throw new Error('The "receipt" function gave an unexpected reply. It may still contain sample code.');
-      store ||= reply.store;
-      // Each line starts out pointing at the list item it was matched to, or
-      // "skip" when there was no match, so nothing lands on the list by
-      // surprise. Screenshots overlap when you scroll: keep one of each.
-      for (const l of reply.lines) {
-        if (!lines.some((x) => x.receiptText === l.receiptText && x.price === l.price)) lines.push({ ...l, choice: l.itemId || 'skip' });
-      }
-    }
-    receipt = { storeId, store, lines };
+    // Each line starts out pointing at the list item it was matched to, or
+    // "skip" when there was no match, so nothing lands on the list by surprise.
+    receipt = { storeId, lines: parseCartReply(text, state.items).map((l) => ({ ...l, choice: l.itemId || 'skip' })) };
   } catch (err) {
-    receipt = { storeId, error: err.message };
+    receipt = { storeId, error: err.message, pasted: text };
   }
   rerender();
 }
@@ -321,7 +290,6 @@ function saveReceipt() {
 }
 
 function renderReceipt() {
-  if (!db.ready) return null; // needs the server
   const stores = state.stores.filter((s) => s.enabled !== false);
   if (receipt?.lines) {
     const store = stores.find((s) => s.id === receipt.storeId);
@@ -363,20 +331,39 @@ function renderReceipt() {
   }
 
   let storeId = receipt?.storeId || stores[0]?.id || '';
+  const storeName = () => stores.find((x) => x.id === storeId)?.name || 'the store';
+  const prompt = h('textarea', { rows: 6, readOnly: true, 'aria-label': 'Instructions for the chatbot' }, cartPrompt(storeName(), state.items));
+  const reply = h('textarea', { rows: 3, placeholder: "Paste the chatbot's reply here", 'aria-label': "The chatbot's reply" }, receipt?.pasted || '');
+  const copied = h('span', { class: 'muted small' }, '');
   return h(
     'details',
-    { class: 'card', open: !!receipt || undefined },
+    { class: 'card cart-help', open: !!receipt || undefined },
     h('summary', {}, 'Add prices from a cart screenshot'),
-    h('p', { class: 'muted small' }, "Put what you need in the cart on a store's site or app, take a screenshot of the cart, and the app reads the prices off it. Pick several screenshots at once for a long cart. You check everything before it's saved."),
-    h('label', { class: 'field' }, h('span', {}, 'Which store is it from?'), h('select', { onchange: (e) => (storeId = e.target.value) }, stores.map((s) => h('option', { value: s.id, selected: s.id === storeId }, s.name)))),
-    h('label', { class: 'field' }, h('span', {}, 'Screenshot of the cart'), h('input', {
-      type: 'file',
-      accept: 'image/*',
-      multiple: true,
-      disabled: receipt?.busy,
-      onchange: (e) => e.target.files.length && readReceipt(storeId, [...e.target.files]),
-    })),
-    receipt?.busy && h('p', {}, `Reading the screenshot${receipt.total > 1 ? ` (${receipt.done + 1} of ${receipt.total})` : ''}… this can take up to half a minute.`),
+    h('p', { class: 'muted small' }, "Uses a chatbot you already have, like ChatGPT, to read a screenshot of your online cart. You check everything before it's saved."),
+    h('label', { class: 'field' }, h('span', {}, '1. Which store is the cart from?'), h('select', { onchange: (e) => { storeId = e.target.value; prompt.value = cartPrompt(storeName(), state.items); } }, stores.map((x) => h('option', { value: x.id, selected: x.id === storeId }, x.name)))),
+    h('div', { class: 'field' }, h('span', {}, '2. Copy the instructions'),
+      h('div', { class: 'button-row' },
+        h('button', {
+          class: 'primary',
+          onclick: async () => {
+            try {
+              await navigator.clipboard.writeText(prompt.value);
+              copied.textContent = 'Copied.';
+            } catch {
+              // Some browsers won't copy for you: show the text to copy by hand.
+              prompt.closest('details').open = true;
+              prompt.select();
+              copied.textContent = 'Copy the text below by hand.';
+            }
+          },
+        }, 'Copy instructions'),
+        copied
+      ),
+      h('details', { class: 'muted small' }, h('summary', {}, 'See the instructions'), prompt)
+    ),
+    h('p', { class: 'small' }, '3. In the chatbot, attach your cart screenshot (or several), paste the instructions and send.'),
+    h('label', { class: 'field' }, h('span', {}, '4. Copy its whole reply and paste it here'), reply),
+    h('div', { class: 'button-row' }, h('button', { onclick: () => readCart(storeId, reply.value) }, 'Read the reply')),
     receipt?.error && h('p', { class: 'warn small' }, receipt.error)
   );
 }

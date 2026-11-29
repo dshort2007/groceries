@@ -640,3 +640,6 @@ input[type="date"] { cursor: pointer; }
 .price-row.compact { margin-top: 8px; padding-top: 8px; }
 .price-row.compact .tx-line { margin-bottom: 0; align-items: baseline; }
 .store-links { display: flex; gap: 6px; flex: none; white-space: nowrap; }
+
+.cart-help textarea { width: 100%; }
+.cart-help .field { margin-bottom: 10px; }

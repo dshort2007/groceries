@@ -89,17 +89,12 @@ Then use **Transactions > Bank connections** in the app.
 4. In the app: **More > Groceries > Stores**, open your Kroger store, and use
    "Look up prices from Kroger" to pick the location.
 
-## Reading cart screenshots (optional)
+## Prices from a cart screenshot
 
-Lets the grocery list take prices from a screenshot of an online cart on a
-store's site or app. It
-uses the Claude API, which is billed per use to an Anthropic account.
-
-1. Create an API key at console.anthropic.com.
-2. **Supabase > Edge Functions > Secrets**: add `ANTHROPIC_API_KEY`.
-   Optionally add `RECEIPT_MODEL` to choose a different Claude model.
-3. **Supabase > Edge Functions**: create a function named `receipt`, paste in
-   `supabase/functions/receipt/index.ts`, turn off "Verify JWT", and deploy.
+The grocery list can take prices from a screenshot of an online cart without
+any setup: under **More > Groceries > List**, "Add prices from a cart
+screenshot" copies instructions to give a chatbot you already use (ChatGPT,
+Claude...) along with the screenshot, and reads the reply you paste back.
 
 ## Notifications (optional)
 
