@@ -89,9 +89,10 @@ Then use **Transactions > Bank connections** in the app.
 4. In the app: **More > Groceries > Stores**, open your Kroger store, and use
    "Look up prices from Kroger" to pick the location.
 
-## Reading receipts (optional)
+## Reading cart screenshots (optional)
 
-Lets the grocery list take prices from a photographed or pasted receipt. It
+Lets the grocery list take prices from a screenshot of an online cart on a
+store's site or app. It
 uses the Claude API, which is billed per use to an Anthropic account.
 
 1. Create an API key at console.anthropic.com.

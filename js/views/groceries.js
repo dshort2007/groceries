@@ -247,11 +247,11 @@ function renderLookup(item, store) {
 
 let receipt = null; // { storeId, busy, error, lines: [{ name, price, choice, ... }] }
 
-// Shrink a phone photo before sending it: receipts stay readable at this
-// size and it's far quicker to upload.
+// Shrink a screenshot before sending it: it stays readable at this size
+// and it's far quicker to upload.
 async function photoToJpeg(file) {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, 2200 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
@@ -259,15 +259,32 @@ async function photoToJpeg(file) {
   return canvas.toDataURL('image/jpeg', 0.82).split(',')[1];
 }
 
-async function readReceipt(storeId, input) {
-  receipt = { storeId, busy: true };
-  rerender();
+// Reads one or more screenshots of a cart, one after another, and gathers
+// the lines from all of them for checking.
+async function readReceipt(storeId, files) {
+  const lines = [];
+  let store = '';
   try {
-    const reply = await db.callFunction('receipt', { action: 'read', ...input, items: state.items.map((i) => ({ id: i.id, name: i.name })) });
-    if (!Array.isArray(reply?.lines)) throw new Error('The "receipt" function gave an unexpected reply. It may still contain sample code.');
-    // Each line starts out pointing at the list item it was matched to, or
-    // "skip" when there was no match, so nothing lands on the list by surprise.
-    receipt = { storeId, store: reply.store, date: reply.date, lines: reply.lines.map((l) => ({ ...l, choice: l.itemId || 'skip' })) };
+    for (const [done, file] of files.entries()) {
+      receipt = { storeId, busy: true, done, total: files.length };
+      rerender();
+      let image;
+      try {
+        image = await photoToJpeg(file);
+      } catch {
+        throw new Error("That picture couldn't be opened. Try another screenshot.");
+      }
+      const reply = await db.callFunction('receipt', { action: 'read', image, items: state.items.map((i) => ({ id: i.id, name: i.name })) });
+      if (!Array.isArray(reply?.lines)) throw new Error('The "receipt" function gave an unexpected reply. It may still contain sample code.');
+      store ||= reply.store;
+      // Each line starts out pointing at the list item it was matched to, or
+      // "skip" when there was no match, so nothing lands on the list by
+      // surprise. Screenshots overlap when you scroll: keep one of each.
+      for (const l of reply.lines) {
+        if (!lines.some((x) => x.receiptText === l.receiptText && x.price === l.price)) lines.push({ ...l, choice: l.itemId || 'skip' });
+      }
+    }
+    receipt = { storeId, store, lines };
   } catch (err) {
     receipt = { storeId, error: err.message };
   }
@@ -288,13 +305,17 @@ function saveReceipt() {
     if (!item) continue;
     const entry = ((state.prices[item.id] ??= {})[store.id] ??= {});
     entry.price = Number(line.price);
+    // The package size, when the cart showed one and it's in the item's unit.
+    const size = item.unit !== 'each' && sizeIn(item.unit, parseSize(line.size));
+    if (size) entry.size = size;
+    entry.label = line.name;
     delete entry.productId;
     entry.updated = today();
     logPrice(entry, 'n', entry.price);
     saved++;
   }
   save();
-  notice = `Saved ${saved} price${saved === 1 ? '' : 's'} at ${store.name} from the receipt.`;
+  notice = `Saved ${saved} price${saved === 1 ? '' : 's'} at ${store.name} from the cart.`;
   receipt = null;
   rerender();
 }
@@ -308,14 +329,14 @@ function renderReceipt() {
     return h(
       'div',
       { class: 'card' },
-      h('h2', {}, `Receipt from ${store?.name || 'store'}`),
-      h('p', { class: 'muted small' }, `${receipt.store ? `It says "${receipt.store}"${receipt.date ? `, ${receipt.date}` : ''}. ` : ''}Check each line: which list item it is, and the price for one. Anything left on "Skip" is ignored.`),
-      receipt.lines.length === 0 && h('p', { class: 'muted' }, 'No product lines were found on it.'),
+      h('h2', {}, `Cart from ${store?.name || 'store'}`),
+      h('p', { class: 'muted small' }, `${receipt.store ? `It says "${receipt.store}". ` : ''}Check each line: which list item it is, and the price for one. Anything left on "Skip" is ignored.`),
+      receipt.lines.length === 0 && h('p', { class: 'muted' }, 'No products were found in it.'),
       receipt.lines.map((line) =>
         h(
           'div',
           { class: 'tx' },
-          h('div', { class: 'tx-line' }, h('span', {}, line.name, h('span', { class: 'muted small' }, ` ${line.receiptText}${line.quantity > 1 ? ` · ${line.quantity} bought` : ''}`))),
+          h('div', { class: 'tx-line' }, h('span', {}, line.name, h('span', { class: 'muted small' }, `${line.size ? ` · ${line.size}` : ''}${line.quantity > 1 ? ` · ${line.quantity} in the cart` : ''}`))),
           h(
             'div',
             { class: 'split' },
@@ -337,36 +358,25 @@ function renderReceipt() {
         h('button', { class: 'primary', disabled: picked === 0, onclick: saveReceipt }, `Save ${picked} price${picked === 1 ? '' : 's'}`),
         h('button', { onclick: () => { receipt = null; rerender(); } }, 'Cancel')
       ),
-      h('p', { class: 'muted small' }, 'Prices go in as the name-brand price, per package. For items measured by size (oz, count), check the package size on the item afterwards.')
+      h('p', { class: 'muted small' }, 'Prices go in as the name-brand price, per package. For items measured by size (oz, count), the package size is filled in when the cart shows it; check it on the item afterwards.')
     );
   }
 
   let storeId = receipt?.storeId || stores[0]?.id || '';
-  const text = h('textarea', { rows: 3, placeholder: 'Or paste the text of an emailed receipt here' });
   return h(
     'details',
     { class: 'card', open: !!receipt || undefined },
-    h('summary', {}, 'Add prices from a receipt'),
-    h('p', { class: 'muted small' }, 'Take a photo of a receipt (or paste one from an email) and the app reads the prices off it. You check them before anything is saved.'),
+    h('summary', {}, 'Add prices from a cart screenshot'),
+    h('p', { class: 'muted small' }, "Put what you need in the cart on a store's site or app, take a screenshot of the cart, and the app reads the prices off it. Pick several screenshots at once for a long cart. You check everything before it's saved."),
     h('label', { class: 'field' }, h('span', {}, 'Which store is it from?'), h('select', { onchange: (e) => (storeId = e.target.value) }, stores.map((s) => h('option', { value: s.id, selected: s.id === storeId }, s.name)))),
-    h('label', { class: 'field' }, h('span', {}, 'Photo of the receipt'), h('input', {
+    h('label', { class: 'field' }, h('span', {}, 'Screenshot of the cart'), h('input', {
       type: 'file',
       accept: 'image/*',
+      multiple: true,
       disabled: receipt?.busy,
-      onchange: async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-        try {
-          await readReceipt(storeId, { image: await photoToJpeg(file) });
-        } catch (err) {
-          receipt = { storeId, error: "That photo couldn't be opened. Try another, or paste the text." };
-          rerender();
-        }
-      },
+      onchange: (e) => e.target.files.length && readReceipt(storeId, [...e.target.files]),
     })),
-    text,
-    h('button', { disabled: receipt?.busy, onclick: () => text.value.trim() && readReceipt(storeId, { text: text.value.trim() }) }, 'Read the pasted text'),
-    receipt?.busy && h('p', {}, 'Reading the receipt… this can take up to half a minute.'),
+    receipt?.busy && h('p', {}, `Reading the screenshot${receipt.total > 1 ? ` (${receipt.done + 1} of ${receipt.total})` : ''}… this can take up to half a minute.`),
     receipt?.error && h('p', { class: 'warn small' }, receipt.error)
   );
 }

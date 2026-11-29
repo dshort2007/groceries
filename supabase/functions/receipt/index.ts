@@ -1,4 +1,5 @@
-// Server-side helper that reads a grocery receipt. It runs on Supabase, not
+// Server-side helper that reads prices off a screenshot of an online
+// grocery cart (or a receipt). It runs on Supabase, not
 // in the browser, because it holds the Anthropic API key.
 //
 // The app sends a photo of a receipt (or its text) and the names on the
@@ -9,7 +10,7 @@
 //   ANTHROPIC_API_KEY
 //   RECEIPT_MODEL   optional; which Claude model to use (see DEFAULT_MODEL)
 
-export const VERSION = 1;
+export const VERSION = 2;
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 
 const CORS = {
@@ -18,20 +19,21 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const INSTRUCTIONS = `You read grocery store receipts for a household price tracker.
+const INSTRUCTIONS = `You read grocery prices for a household price tracker.
 
-You are given a receipt (a photo or its text) and the household's grocery list as JSON: [{"id": "...", "name": "..."}].
+You are given a screenshot of an online shopping cart from a grocery store's site or app (or a store receipt, as a photo or text), and the household's grocery list as JSON: [{"id": "...", "name": "..."}].
 
-Return every purchased product line on the receipt. For each one:
-- receipt_text: the line as printed, abbreviations and all.
+Return every product shown. For each one:
+- receipt_text: the product as shown, word for word (on a receipt, the line as printed, abbreviations and all).
 - name: what the product is in plain words ("KRO LRG EGGS 12CT" is "Large eggs, 12 count").
-- unit_price: the price of ONE unit after any discount printed for that line. If 2 were bought for 5.00, the unit price is 2.50. For items sold by weight, use the total paid for that line.
-- quantity: how many units were bought (1 for items sold by weight).
+- unit_price: the price of ONE package as it will be charged: the current or sale price, not a crossed-out "was" price. If a line shows 2 for a total of 5.00, the unit price is 2.50. For items sold by weight, use the total for that line.
+- quantity: how many are in the cart or were bought (1 for items sold by weight).
+- size: the package size if it is shown, as written ("12 ct", "1 gal", "16 oz"), or "" if not.
 - item_id: the id of the grocery list item this clearly is, or "" if none fits. Match on what the product is, not exact wording: "2% MILK GAL" matches a list item named "Milk". Leave it "" when unsure; a wrong match puts a wrong price on the list.
 
-Leave out anything that is not a product: tax, totals, payment and change lines, bag fees, deposits, loyalty savings summaries, store coupons not tied to a line.
+Leave out anything that is not a product: tax, totals, delivery, service and bag fees, tips, payment lines, deposits, savings summaries, coupons not tied to a line, and suggested or "you might also like" products that are not in the cart.
 
-Also return store (the store's name as printed, or "") and date (the purchase date as YYYY-MM-DD, or "").`;
+Also return store (the store's name as shown, or "") and date (the purchase date as YYYY-MM-DD if there is one, or "").`;
 
 const SCHEMA = {
   type: 'object',
@@ -45,12 +47,13 @@ const SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['receipt_text', 'name', 'unit_price', 'quantity', 'item_id'],
+        required: ['receipt_text', 'name', 'unit_price', 'quantity', 'size', 'item_id'],
         properties: {
           receipt_text: { type: 'string' },
           name: { type: 'string' },
           unit_price: { type: 'number' },
           quantity: { type: 'number' },
+          size: { type: 'string' },
           item_id: { type: 'string' },
         },
       },
@@ -92,7 +95,7 @@ export async function readReceipt(client, model, input) {
   const response = await client.beta.messages.create(request);
 
   if (response.stop_reason === 'refusal') throw new Error('Claude declined to read this. Try typing the prices in instead.');
-  if (response.stop_reason === 'max_tokens') throw new Error('The receipt was too long to read in one go. Try photographing it in two halves.');
+  if (response.stop_reason === 'max_tokens') throw new Error('There was too much to read in one go. Try a screenshot with fewer items on it.');
   const text = response.content.find((block) => block.type === 'text')?.text;
   let parsed;
   try {
@@ -113,6 +116,7 @@ export async function readReceipt(client, model, input) {
         name: String(l.name || l.receipt_text || 'Item'),
         price: Math.round(Number(l.unit_price) * 100) / 100,
         quantity: Number(l.quantity) > 0 ? Number(l.quantity) : 1,
+        size: String(l.size || ''),
         itemId: known.has(l.item_id) ? l.item_id : '',
       })),
     usage: { input: response.usage?.input_tokens ?? 0, output: response.usage?.output_tokens ?? 0 },
@@ -143,8 +147,8 @@ async function handle(req) {
     const body = await req.json();
     if (body.action === 'status') return reply({ version: VERSION });
     if (body.action !== 'read') throw new Error('Unknown action.');
-    if (!body.image && !String(body.text || '').trim()) throw new Error('Send a photo of the receipt or its text.');
-    if (body.image && body.image.length > 6_000_000) throw new Error('That photo is too large. Try again with a smaller one.');
+    if (!body.image && !String(body.text || '').trim()) throw new Error('Send a screenshot of the cart.');
+    if (body.image && body.image.length > 6_000_000) throw new Error('That picture is too large. Try again with a smaller one.');
 
     ({ default: Anthropic } = await import('npm:@anthropic-ai/sdk'));
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
