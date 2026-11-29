@@ -949,8 +949,8 @@ function renderStore(store) {
       h('span', {}, 'Fee per trip $ (delivery, pickup)'),
       h('input', { type: 'number', min: '0', step: 'any', inputMode: 'decimal', value: store.fee || 0, onchange: (e) => update('fee', num(e.target.value) ?? 0, false) })
     ),
-    typicalFees(store) && !(store.fee > 0) &&
-      h('button', { class: 'link', onclick: () => { Object.assign(store, typicalFees(store), { feeWaivedForMembers: true, membershipName: store.membershipName || typicalFees(store).membershipName || '' }); save(); rerender(); } }, `Fill in typical ${store.name} delivery fees`),
+    typicalFees(store) &&
+      h('button', { class: 'link', onclick: () => { Object.assign(store, typicalFees(store), { feeWaivedForMembers: true, membershipName: store.membershipName || typicalFees(store).membershipName || '' }); save(); rerender(); } }, store.fee > 0 ? `Reset to typical ${store.name} delivery fees` : `Fill in typical ${store.name} delivery fees`),
     hasMembership && check(`${store.membershipName} waives that fee`, 'feeWaivedForMembers'),
     hasMembership && store.feeWaivedForMembers &&
       h(
