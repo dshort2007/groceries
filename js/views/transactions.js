@@ -17,6 +17,7 @@ let addOpen = false; // the add form stays open while you enter several
 let search = '';
 let filterAccount = '';
 let filterEnvelope = '';
+const openTransfers = new Set(); // days whose transfers between accounts are showing
 
 const TYPES = [['checking', 'Checking'], ['savings', 'Savings'], ['credit', 'Credit card'], ['cash', 'Cash']];
 const rules = () => new Map(db.all('rule').map((r) => [r.key, r]));
@@ -404,6 +405,22 @@ function renderRow(t, mine) {
     rerender();
   };
 
+  // Once it's filed, a transaction is two short lines; tap it to change
+  // anything. Only the ones still needing an envelope get the dropdown.
+  if (!needsEnvelope(t)) {
+    return h(
+      'button',
+      { class: 'tx filed', title: 'Edit', onclick: edit },
+      h(
+        'span',
+        { class: 'tx-line' },
+        h('span', {}, t.payee || '(no name)', t.pending && h('span', { class: 'badge', title: "The bank hasn't finalised this yet, so the amount may still change." }, 'Pending')),
+        h('strong', { class: t.amount > 0 ? 'pos' : null }, money(t.amount))
+      ),
+      h('span', { class: 'muted small' }, [t.splits ? 'Split: ' + t.splits.map((p) => `${envelopeName(p.envelopeId)} ${money(Math.abs(p.amount))}`).join(', ') : envelopeName(t.envelopeId), account].filter(Boolean).join(' · '))
+    );
+  }
+
   return h(
     'div',
     { class: 'tx' },
@@ -486,10 +503,29 @@ export function renderTransactions() {
     count.textContent = filtering ? `${shown.length} found${out > 0 ? ` · ${money(out)} spent` : ''}` : '';
     const rows = [];
     let lastDate = null;
-    for (const t of shown.slice(0, limit)) {
-      if (t.date !== lastDate) rows.push(h('div', { class: 'date-head' }, dayLabel(t.date)));
+    // Money moved between your own accounts (round-ups and the like) is
+    // tucked into one line per day, unless you're searching or filtering.
+    const isTransfer = (t) => t.envelopeId === 'transfer' && !t.splits && draft?.id !== t.id;
+    const page = shown.slice(0, limit);
+    for (const t of page) {
+      const newDay = t.date !== lastDate;
+      if (newDay) rows.push(h('div', { class: 'date-head' }, dayLabel(t.date)));
       lastDate = t.date;
+      if (!filtering && isTransfer(t) && !openTransfers.has(t.date)) continue;
       rows.push(renderRow(t, mine));
+    }
+    if (!filtering) {
+      // Add each day's "N transfers" line after that day's other rows.
+      const byDay = new Map();
+      for (const t of page) if (isTransfer(t)) byDay.set(t.date, (byDay.get(t.date) || 0) + 1);
+      for (const [date, n] of byDay) {
+        const open = openTransfers.has(date);
+        const line = h('button', { class: 'tx transfers link', onclick: () => { open ? openTransfers.delete(date) : openTransfers.add(date); rerender(); } }, open ? 'Hide transfers between your accounts' : `${n} transfer${n === 1 ? '' : 's'} between your accounts`);
+        const heads = rows.filter((r) => r.classList?.contains('date-head'));
+        const head = heads.find((r) => r.textContent === dayLabel(date));
+        const next = heads[heads.indexOf(head) + 1];
+        rows.splice(next ? rows.indexOf(next) : rows.length, 0, line);
+      }
     }
     body.replaceChildren(
       ...rows,
