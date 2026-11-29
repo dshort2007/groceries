@@ -762,3 +762,20 @@ export function neededLater(left, assignments, pay, periodEndOf) {
   }
   return round2(Math.min(Math.max(0, left), -lowest)) + 0; // + 0 turns -0 into 0
 }
+
+// The first later week or month whose plan comes up short even after the
+// pay expected by then, or null when every planned period is covered.
+// Arguments are as for neededLater; `end` is that period's last day.
+export function firstShortfall(left, assignments, pay, periodEndOf) {
+  const byPeriod = new Map();
+  const add = (date, amount) => byPeriod.set(periodEndOf(date), (byPeriod.get(periodEndOf(date)) || 0) + amount);
+  for (const a of assignments) add(a.week, -(Number(a.amount) || 0));
+  const last = assignments.reduce((max, a) => (periodEndOf(a.week) > max ? periodEndOf(a.week) : max), '');
+  for (const p of pay) if (p.date <= last) add(p.date, p.amount);
+  let running = Number(left) || 0;
+  for (const end of [...byPeriod.keys()].sort()) {
+    running += byPeriod.get(end);
+    if (running < -0.004) return { end, short: round2(-running) };
+  }
+  return null;
+}

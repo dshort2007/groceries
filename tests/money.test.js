@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { weekStart, addDays, addMonths, budgetFor, payoffPlan, readBankCsv, parseCsv, payeeKey, parts, accountBalances, dueAfter, debtStatus, monthlyTargets, billEstimate, findPayment, splitJob, billMonthly, occurrences, paycheckPlan, goalStatus, monthsEnding, monthlyReport, periodOf, suggestBills, priceChanges, netWorth, expectedIncome, untilPayday, neededLater } from '../js/money.js';
+import { weekStart, addDays, addMonths, budgetFor, payoffPlan, readBankCsv, parseCsv, payeeKey, parts, accountBalances, dueAfter, debtStatus, monthlyTargets, billEstimate, findPayment, splitJob, billMonthly, occurrences, paycheckPlan, goalStatus, monthsEnding, monthlyReport, periodOf, suggestBills, priceChanges, netWorth, expectedIncome, untilPayday, neededLater, firstShortfall } from '../js/money.js';
 
 test('weeks start on Friday', () => {
   assert.equal(weekStart('2026-11-27'), '2026-11-27'); // a Friday
@@ -509,4 +509,17 @@ test('works out how much of the leftover later weeks depend on', () => {
   // Nothing planned later, or nothing left: nothing is needed.
   assert.equal(neededLater(914.3, [], pay, weekEnd), 0);
   assert.equal(neededLater(-50, later, pay, weekEnd), 0);
+});
+
+test('finds the first later week planned for more than there will be', () => {
+  const weekEnd = (date) => addDays(weekStart(date), 6);
+  const later = [{ week: '2026-12-04', amount: 3252.2 }, { week: '2026-12-11', amount: 85 }, { week: '2026-12-18', amount: 3000 }];
+  const pay = [{ date: '2026-12-04', amount: 2489.77 }, { date: '2026-12-18', amount: 2489.77 }];
+  // 914.30 - 3252.20 + 2489.77 = 151.87; - 85 = 66.87; - 3000 + 2489.77 = -443.36
+  assert.deepEqual(firstShortfall(914.3, later, pay, weekEnd), { end: '2026-12-24', short: 443.36 });
+  // Covered all the way through.
+  assert.equal(firstShortfall(914.3, later.slice(0, 2), pay, weekEnd), null);
+  // Short straight away when the carryover isn't there.
+  assert.deepEqual(firstShortfall(0, later, pay, weekEnd), { end: '2026-12-10', short: 762.43 });
+  assert.equal(firstShortfall(100, [], pay, weekEnd), null);
 });

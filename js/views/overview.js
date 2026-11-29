@@ -3,7 +3,7 @@
 // tabs show; nothing is stored.
 
 import { h, icon, money, goTo } from '../ui.js';
-import { today, addDays, weekStart, budgetFor, accountBalances, debtStatus, payoffPlan, parts, monthlyTargets, billMonthly, goalStatus, suggestBills, priceChanges, expectedIncome, untilPayday, neededLater } from '../money.js';
+import { today, addDays, weekStart, budgetFor, accountBalances, debtStatus, payoffPlan, parts, monthlyTargets, billMonthly, goalStatus, suggestBills, priceChanges, expectedIncome, untilPayday, neededLater, firstShortfall } from '../money.js';
 import { bankSummary } from './bank.js';
 import { budgetPeriod } from './shared.js';
 import { when, span, SETTINGS_ID, debtStrategy, planPayment } from './debts.js';
@@ -83,10 +83,14 @@ function gather() {
   // How much of what's left this period the later plans depend on.
   const laterAssigned = db.all('assign').filter((a) => a.week > periodEnd);
   const lastPlanned = laterAssigned.reduce((max, a) => (a.week > max ? a.week : max), periodEnd);
-  const neededForLater = neededLater(afterPay, laterAssigned, laterAssigned.length ? expectedIncome(paychecks, txs, addDays(periodEnd, 1), budgetPeriod(lastPlanned).end, now) : [], (date) => budgetPeriod(date).end);
+  const laterPay = laterAssigned.length ? expectedIncome(paychecks, txs, addDays(periodEnd, 1), budgetPeriod(lastPlanned).end, now) : [];
+  const neededForLater = neededLater(afterPay, laterAssigned, laterPay, (date) => budgetPeriod(date).end);
+  // The first later week or month that's planned for more than there'll be.
+  // Left out when this period is already over: that's flagged on its own.
+  const laterShort = afterPay >= -0.004 ? firstShortfall(afterPay, laterAssigned, laterPay, (date) => budgetPeriod(date).end) : null;
   const free = Math.round((afterPay - neededForLater) * 100) / 100;
 
-  return { expected, coming, here, afterPay, needed: neededForLater, free, payday, hasPaydays: paychecks.length > 0, periodStart: week, periodEnd, periodWord: periodEnd > addDays(week, 7) ? 'month' : 'week', now, month, live, txs, accounts, budget, cash, cardsOwed, bills, overdue, dueSoon, shortEnvelopes, debts, owing, extra, groups: [...groups.values()], sum };
+  return { expected, coming, here, afterPay, needed: neededForLater, free, laterShort, payday, hasPaydays: paychecks.length > 0, periodStart: week, periodEnd, periodWord: periodEnd > addDays(week, 7) ? 'month' : 'week', now, month, live, txs, accounts, budget, cash, cardsOwed, bills, overdue, dueSoon, shortEnvelopes, debts, owing, extra, groups: [...groups.values()], sum };
 }
 
 // Things that need doing, most urgent first. Each links to where to fix it.
@@ -108,6 +112,12 @@ function looseEnds(d) {
     // even the expected pay will cover is.
     if (d.afterPay >= -0.004) add('budget', `You've planned ${money(-d.here)} ahead of pay that's still to come. It isn't there to spend until it arrives.`, 'info');
     else add('budget', `You've assigned ${money(-d.afterPay)} more than you'll have this ${d.periodWord}${d.coming > 0 ? ', even with expected pay' : ''}. Take it back out of an envelope, or move it to a later ${d.periodWord}.`, 'urgent');
+  }
+  if (d.laterShort) {
+    const start = budgetPeriod(d.laterShort.end).start;
+    const label = (date, options) => new Date(date + 'T00:00:00Z').toLocaleDateString('en-US', { ...options, timeZone: 'UTC' });
+    const name = d.periodWord === 'month' ? label(start, { month: 'long' }) : `${label(start, { month: 'short', day: 'numeric' })} – ${label(d.laterShort.end, { month: 'short', day: 'numeric' })}`;
+    add('budget', `${name} is planned ${money(d.laterShort.short)} over what you'll have by then, even with expected pay. Take some back out of that ${d.periodWord}'s envelopes.`);
   }
   // The cash check: bills that fall due before the next paycheck lands.
   if (d.payday && d.payday.left < -0.004) {
