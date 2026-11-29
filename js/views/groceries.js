@@ -906,6 +906,8 @@ const TYPICAL_FEES = [
   [/kroger/i, { fee: 6.95, freeOver: 35, feeUnder: 0 }],
   // Aldi delivers through Instacart, so the membership that helps is Instacart+.
   [/aldi/i, { fee: 3.99, freeOver: 10, feeUnder: 0, membershipName: 'Instacart+' }],
+  // Publix delivers through Instacart too.
+  [/publix/i, { fee: 3.99, freeOver: 35, feeUnder: 0, membershipName: 'Instacart+' }],
 ];
 const typicalFees = (store) => TYPICAL_FEES.find(([name]) => name.test(store.name || ''))?.[1];
 

@@ -27,6 +27,7 @@ export function defaultState() {
       { id: stableId('store:Kroger'), name: 'Kroger', membershipName: 'Boost', fee: 0 },
       { id: stableId('store:Aldi'), name: 'Aldi', membershipName: '', fee: 0 },
       { id: stableId('store:Walmart'), name: 'Walmart', membershipName: 'Walmart+', fee: 0 },
+      { id: stableId('store:Publix'), name: 'Publix', membershipName: '', fee: 0 },
       {
         id: stableId("store:Sam's Club"),
         name: "Sam's Club",
