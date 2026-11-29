@@ -269,6 +269,10 @@ const monthly = budgetMode() === 'month';
   const paydays = db.all('paycheck');
   const expected = expectedIncome(paydays, db.all('tx'), week, periodEnd, today());
   const coming = expected.reduce((sum, e) => sum + e.amount, 0);
+  // Looking at a week or month that hasn't started: pay due between now
+  // and its first day will have arrived by then, so it counts as carried in.
+  const nowStart = budgetPeriod(today()).start;
+  const earlier = week > nowStart ? expectedIncome(paydays, db.all('tx'), nowStart, addDays(week, -1), today()).reduce((sum, e) => sum + e.amount, 0) : 0;
   // Money assigned to later weeks or months is waiting on later pay, so it
   // is set aside when asking whether THIS period's plan is covered.
   const later = budget.assignedLater;
@@ -276,7 +280,7 @@ const monthly = budgetMode() === 'month';
   // The headline is what's left for THIS period: money already assigned to
   // later ones is waiting on later pay, so it isn't held against this one.
   const here = Math.round((left + later) * 100) / 100;
-  const afterPay = Math.round((here + coming) * 100) / 100;
+  const afterPay = Math.round((here + coming + earlier) * 100) / 100;
   // How much of what's left here do the later plans lean on, after the pay
   // expected in those later periods?
   const laterAssigned = db.all('assign').filter((a) => a.week > periodEnd);
@@ -287,9 +291,9 @@ const monthly = budgetMode() === 'month';
   const carried = budget.carriedIn;
   // With pay still expected this period, the headline counts it: that's the
   // number you're planning against. What's in hand today sits underneath.
-  const planning = coming > 0;
+  const planning = coming + earlier > 0;
   const head = planning ? afterPay : here;
-  const waiting = planning && here < -0.004 ? ` ${money(Math.min(-here, coming))} of what's assigned is waiting on pay that hasn't arrived, so it isn't there to spend yet.` : '';
+  const waiting = planning && here < -0.004 ? ` ${money(Math.min(-here, coming + earlier))} of what's assigned is waiting on pay that hasn't arrived, so it isn't there to spend yet.` : '';
   const tone = head > 0.004 ? (needed > 0.004 && free <= 0.004 ? 'done' : 'todo') : head >= -0.004 ? 'done' : 'over';
   const summary = h(
     'div',
@@ -309,11 +313,11 @@ const monthly = budgetMode() === 'month';
               : `All of this is needed for plans in later ${word}s, so leave it unassigned and it carries over.`) + waiting
           : (tone === 'todo' ? 'Give every dollar a job: keep assigning until this reaches $0.00.' : 'Every dollar has a job.') + waiting
     ),
-    Math.abs(carried) > 0.004 &&
+    (Math.abs(carried) > 0.004 || earlier > 0) &&
       h(
         'div',
         { class: 'expected muted small' },
-        h('div', { class: 'tx-line' }, h('span', {}, carried > 0 ? `Carried over from earlier ${word}s` : `Short coming in from earlier ${word}s`), h('span', {}, money(carried))),
+        h('div', { class: 'tx-line' }, h('span', {}, earlier > 0 ? `Carried over, counting pay due before ${shortDate(week)}` : carried > 0 ? `Carried over from earlier ${word}s` : `Short coming in from earlier ${word}s`), h('span', {}, money(Math.round((carried + earlier) * 100) / 100))),
         budget.incomeThisWeek > 0.004 && h('div', { class: 'tx-line' }, h('span', {}, `Income so far this ${word}`), h('span', {}, money(budget.incomeThisWeek))),
         h('div', { class: 'tx-line' }, h('span', {}, `Assigned this ${word}`), h('span', {}, money(Math.round((here - carried - budget.incomeThisWeek) * 100) / 100)))
       ),
@@ -323,8 +327,8 @@ const monthly = budgetMode() === 'month';
         { class: 'expected' },
         h('div', { class: 'tx-line' }, h('span', {}, `Expected by ${shortDate(periodEnd)}`), h('strong', {}, money(coming))),
         expected.map((e) => h('div', { class: 'tx-line muted small' }, h('span', {}, `${e.name}, ${shortDate(e.date)}`), h('span', {}, money(e.amount)))),
-        h('div', { class: 'tx-line' }, h('span', {}, 'In hand today, before that pay'), h('strong', { class: here < -0.004 ? 'neg' : null }, money(here)))
       ),
+    planning && h('div', { class: 'expected' }, h('div', { class: 'tx-line' }, h('span', {}, 'In hand today, before that pay'), h('strong', { class: here < -0.004 ? 'neg' : null }, money(here)))),
     later > 0 &&
       h(
         'div',
