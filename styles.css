@@ -635,3 +635,8 @@ input[type="date"] { cursor: pointer; }
 .cover { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 4px; }
 .cover select { flex: 1 1 100%; width: 100%; min-width: 0; }
 .envelope-name button.link.small { padding: 0; color: var(--danger); text-align: left; }
+
+/* Groceries: a store is one line until it's opened */
+.price-row.compact { margin-top: 8px; padding-top: 8px; }
+.price-row.compact .tx-line { margin-bottom: 0; align-items: baseline; }
+.store-links { display: flex; gap: 6px; flex: none; white-space: nowrap; }

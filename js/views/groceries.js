@@ -29,6 +29,7 @@ let state = null;
 let view = 'list';
 const openItems = new Set(); // which items are expanded, kept across redraws
 const showOwnBrand = new Set(); // "item|store" rows showing a store-brand line
+const openStores = new Set(); // "item|store" rows with their price boxes showing
 let lookup = null; // a Kroger search in progress: { itemId, storeId, term, ... }
 let notice = ''; // result of the last "update Kroger prices"
 
@@ -456,6 +457,23 @@ function renderStoreRow(item, store, bestUnit) {
   } else if (anyPrice) hint = sized ? 'Add the package size' : '';
 
   const looking = lookup && lookup.itemId === item.id && lookup.storeId === store.id;
+  const lookUp = store.kroger?.locationId && !looking &&
+    h('button', { class: 'link', onclick: () => { lookup = { itemId: item.id, storeId: store.id, term: item.name }; runLookup(); } }, 'Look up price');
+  const best = line && sized && bestUnit === store.id && h('span', { class: 'badge good' }, `Best per ${item.unit}`);
+
+  // One line per store until it's opened: the price boxes take a lot of room.
+  if (!openStores.has(key) && !looking) {
+    return h(
+      'div',
+      { class: 'price-row compact' },
+      h(
+        'div',
+        { class: 'tx-line' },
+        h('span', {}, h('span', { class: 'store-name' }, store.name), h('span', { class: 'muted small' }, ' ' + (hint || 'No price yet')), best),
+        h('span', { class: 'store-links' }, lookUp, h('button', { class: 'link', onclick: () => { openStores.add(key); rerender(); } }, anyPrice ? 'Edit' : 'Add price'))
+      )
+    );
+  }
   return h(
     'div',
     { class: 'price-row' },
@@ -463,8 +481,7 @@ function renderStoreRow(item, store, bestUnit) {
       'div',
       { class: 'tx-line' },
       h('span', { class: 'store-name' }, store.name),
-      store.kroger?.locationId && !looking &&
-        h('button', { class: 'link', onclick: () => { lookup = { itemId: item.id, storeId: store.id, term: item.name }; runLookup(); } }, 'Look up price')
+      h('span', { class: 'store-links' }, lookUp, openStores.has(key) && h('button', { class: 'link', onclick: () => { openStores.delete(key); rerender(); } }, 'Done'))
     ),
     looking && renderLookup(item, store),
     ownBrandOpen && h('div', { class: 'muted small brand-label' }, 'Name brand'),
@@ -481,7 +498,7 @@ function renderStoreRow(item, store, bestUnit) {
       'div',
       { class: 'hint' },
       hint,
-      line && sized && bestUnit === store.id && h('span', { class: 'badge good' }, `Best per ${item.unit}`)
+      best
     )
   );
 }
@@ -498,7 +515,14 @@ function renderItem(item) {
     {
       class: 'card item',
       open: openItems.has(item.id),
-      ontoggle: (e) => (e.target.open ? openItems.add(item.id) : openItems.delete(item.id)),
+      ontoggle: (e) => {
+        if (!e.target.open) return openItems.delete(item.id);
+        // Opening one closes the others, so the list stays short.
+        const others = openItems.size > (openItems.has(item.id) ? 1 : 0);
+        openItems.clear();
+        openItems.add(item.id);
+        if (others) rerender();
+      },
     },
     h(
       'summary',
@@ -568,6 +592,7 @@ function renderList() {
         if (!text) return;
         const item = { id: newId(), name: text, qty: num(qty.value) > 0 ? num(qty.value) : 1, unit: unit.value, sort: Date.now() };
         state.items.push(item);
+        openItems.clear();
         openItems.add(item.id);
         save();
         rerender();
@@ -591,7 +616,8 @@ function renderList() {
   if (state.items.length === 0) {
     return [form, help, renderReceipt(), notice && tools, h('p', { class: 'empty' }, 'Your list is empty. Add your first item above.')];
   }
-  return [form, help, renderReceipt(), (kroger || notice) && tools, ...state.items.map(renderItem)];
+  // The how-to is only shown while the list is new.
+  return [form, state.items.length < 3 && help, renderReceipt(), (kroger || notice) && tools, ...state.items.map(renderItem)];
 }
 
 // ---------- Shop ----------
