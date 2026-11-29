@@ -11,11 +11,28 @@ export function storeIsEligible(store) {
   return !store.requiresMembership || !!store.isMember;
 }
 
-// The per-trip fee (delivery, pickup...) the shopper actually pays here
-// on an order of `subtotal`. A membership can waive it, often only once
-// the order reaches a minimum (store.freeOver); below that, members pay
-// store.feeUnder if one is set, otherwise the normal fee.
+// How the shopper gets their groceries from this store: 'store' (walk
+// in), 'pickup' (curbside) or 'delivery'. Stores set up before this choice
+// existed count as delivery if they have a fee, otherwise in person.
+export function shopMode(store) {
+  if (['store', 'pickup', 'delivery'].includes(store.mode)) return store.mode;
+  return Number(store.fee) > 0 ? 'delivery' : 'store';
+}
+
+// The per-trip fee the shopper actually pays here on an order of
+// `subtotal`. Shopping in person costs nothing. Pickup has its own fee,
+// often dropped once the order reaches store.pickupFreeOver. For delivery,
+// a membership can waive the fee, often only once the order reaches a
+// minimum (store.freeOver); below that, members pay store.feeUnder if one
+// is set, otherwise the normal fee.
 export function storeFee(store, subtotal = Infinity) {
+  const mode = shopMode(store);
+  if (mode === 'store') return 0;
+  if (mode === 'pickup') {
+    const pickup = Number(store.pickupFee) || 0;
+    if (pickup <= 0) return 0;
+    return Number(store.pickupFreeOver) > 0 && subtotal >= Number(store.pickupFreeOver) ? 0 : pickup;
+  }
   const fee = Number(store.fee) || 0;
   if (fee <= 0) return 0;
   if (store.feeWaivedForMembers && store.isMember) {

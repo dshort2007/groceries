@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lineCost, bestLine, parseSize, sizeIn, perUnit, optimize, storeFee } from '../js/optimizer.js';
+import { lineCost, bestLine, parseSize, sizeIn, perUnit, optimize, storeFee, shopMode } from '../js/optimizer.js';
 
 const aldi = { id: 'aldi', name: 'Aldi' };
 const kroger = { id: 'kroger', name: 'Kroger' };
@@ -160,4 +160,17 @@ test('a membership waives delivery only once the order is big enough', () => {
   assert.equal(small.best.total, 16.99);
   const big = optimize({ items: [item('a', 4)], stores: [walmart], prices: { a: { w: { price: 10 } } }, settings: {} });
   assert.equal(big.best.fees, 0);
+});
+
+test('the fee depends on how you shop: in person, pickup or delivery', () => {
+  const walmart = { id: 'w', fee: 7.95, pickupFee: 6.99, pickupFreeOver: 35 };
+  // Older stores with no choice saved: a fee means delivery, none means in person.
+  assert.equal(shopMode(walmart), 'delivery');
+  assert.equal(shopMode({ id: 'a', fee: 0 }), 'store');
+  assert.equal(storeFee({ ...walmart, mode: 'store' }, 20), 0);
+  assert.equal(storeFee({ ...walmart, mode: 'delivery' }, 20), 7.95);
+  assert.equal(storeFee({ ...walmart, mode: 'pickup' }, 20), 6.99);
+  assert.equal(storeFee({ ...walmart, mode: 'pickup' }, 35), 0);
+  assert.equal(storeFee({ ...walmart, mode: 'pickup', pickupFreeOver: 0 }, 500), 6.99); // a flat pickup fee
+  assert.equal(storeFee({ ...walmart, mode: 'pickup', pickupFee: 0 }, 5), 0);
 });

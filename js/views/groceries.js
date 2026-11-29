@@ -5,7 +5,7 @@
 // add to the list or tick things off at the same time without overwriting
 // each other.
 
-import { optimize, bestLine, lineCost, storeIsEligible, parseSize, sizeIn, perUnit } from '../optimizer.js';
+import { optimize, bestLine, lineCost, storeIsEligible, parseSize, sizeIn, perUnit, shopMode } from '../optimizer.js';
 import { defaultState, normalizeState, newId, stableId } from '../storage.js';
 import { h, money, num, rerender } from '../ui.js';
 import { today } from '../money.js';
@@ -681,6 +681,10 @@ function planName(plan) {
   return plan.stores.map((s) => s.store.name).join(' + ');
 }
 
+// The order size at which this store's fee goes away, or 0 if it never does.
+const freeAt = (store) =>
+  shopMode(store) === 'pickup' ? Number(store.pickupFreeOver) || 0 : store.feeWaivedForMembers && store.isMember ? Number(store.freeOver) || 0 : 0;
+
 function renderPlanCard(plan, result) {
   const sections = plan.stores.map((s) =>
     h(
@@ -714,9 +718,8 @@ function renderPlanCard(plan, result) {
             h(
               'span',
               {},
-              'Delivery or trip fee',
-              s.store.feeWaivedForMembers && s.store.isMember && s.store.freeOver > s.subtotal &&
-                h('span', { class: 'muted small' }, ` ${money(s.store.freeOver - s.subtotal)} more here makes it free`)
+              shopMode(s.store) === 'pickup' ? 'Pickup fee' : 'Delivery fee',
+              freeAt(s.store) > s.subtotal && h('span', { class: 'muted small' }, ` ${money(freeAt(s.store) - s.subtotal)} more here makes it free`)
             ),
             h('span', {}, money(s.fee))
           )
@@ -901,11 +904,11 @@ function renderKrogerLink(store) {
 // own site: the normal fee, the order size where a membership makes it
 // free, and what members pay below that.
 const TYPICAL_FEES = [
-  [/walmart/i, { fee: 7.95, freeOver: 35, feeUnder: 6.99 }],
+  [/walmart/i, { fee: 7.95, freeOver: 35, feeUnder: 6.99, pickupFee: 6.99, pickupFreeOver: 35 }],
   [/sam'?s/i, { fee: 12, freeOver: 50, feeUnder: 8 }],
   [/kroger/i, { fee: 6.95, freeOver: 35, feeUnder: 0 }],
   // Aldi delivers through Instacart, so the membership that helps is Instacart+.
-  [/aldi/i, { fee: 3.99, freeOver: 10, feeUnder: 0, membershipName: 'Instacart+' }],
+  [/aldi/i, { fee: 3.99, freeOver: 10, feeUnder: 0, pickupFee: 1.99, pickupFreeOver: 0, membershipName: 'Instacart+' }],
   // Publix delivers through Instacart too.
   [/publix/i, { fee: 3.99, freeOver: 35, feeUnder: 0, membershipName: 'Instacart+' }],
 ];
@@ -925,6 +928,7 @@ function renderStore(store) {
       label
     );
   const hasMembership = !!(store.membershipName || '').trim();
+  const mode = shopMode(store);
 
   return h(
     'div',
@@ -945,14 +949,26 @@ function renderStore(store) {
     hasMembership && check('You need it to shop here', 'requiresMembership'),
     h(
       'label',
-      { class: 'field inline' },
-      h('span', {}, 'Fee per trip $ (delivery, pickup)'),
-      h('input', { type: 'number', min: '0', step: 'any', inputMode: 'decimal', value: store.fee || 0, onchange: (e) => update('fee', num(e.target.value) ?? 0, false) })
+      { class: 'field' },
+      h('span', {}, 'How I shop here'),
+      h(
+        'select',
+        { onchange: (e) => update('mode', e.target.value, true) },
+        [['store', 'In person (no fee)'], ['pickup', 'Curbside pickup'], ['delivery', 'Delivery']].map(([value, label]) => h('option', { value, selected: mode === value }, label))
+      )
     ),
-    typicalFees(store) &&
-      h('button', { class: 'link', onclick: () => { Object.assign(store, typicalFees(store), { feeWaivedForMembers: true, membershipName: store.membershipName || typicalFees(store).membershipName || '' }); save(); rerender(); } }, store.fee > 0 ? `Reset to typical ${store.name} delivery fees` : `Fill in typical ${store.name} delivery fees`),
-    hasMembership && check(`${store.membershipName} waives that fee`, 'feeWaivedForMembers'),
-    hasMembership && store.feeWaivedForMembers &&
+    mode === 'pickup' && h('div', { class: 'fields' }, h('label', { class: 'field' }, h('span', {}, 'Pickup fee $'), h('input', { type: 'number', min: '0', step: 'any', inputMode: 'decimal', placeholder: '0.00', value: store.pickupFee || '', onchange: (e) => update('pickupFee', num(e.target.value) ?? 0, false) })), h('label', { class: 'field' }, h('span', {}, 'Free on orders over $'), h('input', { type: 'number', min: '0', step: 'any', inputMode: 'decimal', placeholder: 'Never', value: store.pickupFreeOver || '', onchange: (e) => update('pickupFreeOver', num(e.target.value) ?? 0, false) }))),
+    mode === 'delivery' &&
+      h(
+        'label',
+        { class: 'field inline' },
+        h('span', {}, 'Delivery fee per order $'),
+        h('input', { type: 'number', min: '0', step: 'any', inputMode: 'decimal', value: store.fee || 0, onchange: (e) => update('fee', num(e.target.value) ?? 0, false) })
+      ),
+    mode !== 'store' && typicalFees(store) &&
+      h('button', { class: 'link', onclick: () => { Object.assign(store, typicalFees(store), { mode, feeWaivedForMembers: true, membershipName: store.membershipName || typicalFees(store).membershipName || '' }); save(); rerender(); } }, `Use typical ${store.name} fees`),
+    mode === 'delivery' && hasMembership && check(`${store.membershipName} waives that fee`, 'feeWaivedForMembers'),
+    mode === 'delivery' && hasMembership && store.feeWaivedForMembers &&
       h(
         'div',
         { class: 'fields' },
