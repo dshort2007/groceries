@@ -115,7 +115,7 @@ function looseEnds(d) {
   }
   const overspent = d.live.filter((e) => d.budget.rows.get(e.id).available < -0.004);
   if (overspent.length) {
-    add('budget', `Overspent: ${overspent.map((e) => `${e.name} (${money(-d.budget.rows.get(e.id).available)})`).join(', ')}. Cover ${overspent.length === 1 ? 'it' : 'them'} from another envelope.`, 'urgent');
+    add('budget', `Overspent: ${overspent.map((e) => `${e.name} (${money(-d.budget.rows.get(e.id).available)})`).join(', ')}. On the Budget page, tap "Cover it" under ${overspent.length === 1 ? 'it' : 'each one'} to move money in.`, 'urgent');
   }
   if (d.shortEnvelopes.length) {
     add('budget', `Not enough set aside for bills due within a week: ${d.shortEnvelopes.map((s) => `${s.envelope.name} (short ${money(s.need - Math.max(0, s.have))})`).join(', ')}.`);
