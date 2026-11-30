@@ -345,9 +345,12 @@ function renderEditor(t) {
         next.envelopeId = rows[0]?.envelopeId || '';
         delete next.splits;
       }
-    } else if (t.splits) {
-      next.envelopeId = '';
+    } else {
+      // Not split: the envelope chosen in the editor. A new choice is
+      // remembered for this payee, as it is when filing from the list.
+      next.envelopeId = draft.envelopeId || '';
       delete next.splits;
+      if (next.envelopeId && next.envelopeId !== t.envelopeId) learn(next.payee, next.envelopeId);
     }
     draft = null;
     db.put('tx', next);
@@ -364,6 +367,7 @@ function renderEditor(t) {
       h('input', { type: 'number', step: 'any', inputMode: 'decimal', value: draft.amount, 'aria-label': 'Amount (minus for money spent)', oninput: (e) => { draft.amount = e.target.value; if (draft.splits) showLeft(); } })
     ),
     h('input', { type: 'text', value: draft.payee, 'aria-label': 'Where or who', oninput: set('payee') }),
+    !draft.splits && envelopeSelect(draft.envelopeId, (v) => (draft.envelopeId = v), { label: 'Envelope' }),
     accountSelect(draft.accountId, (v) => (draft.accountId = v)),
     h('p', { class: 'muted small' }, 'Use a minus sign for money spent.'),
     splitter,
@@ -372,12 +376,12 @@ function renderEditor(t) {
       { class: 'button-row' },
       h('button', { class: 'primary', onclick: save }, 'Save'),
       draft.splits
-        ? h('button', { onclick: () => { draft.splits = null; rerender(); } }, "Don't split")
+        ? h('button', { onclick: () => { draft.envelopeId = draft.splits[0]?.envelopeId || ''; draft.splits = null; rerender(); } }, "Don't split")
         : h(
             'button',
             {
               onclick: () => {
-                const real = t.envelopeId && t.envelopeId !== 'split' ? t.envelopeId : '';
+                const real = draft.envelopeId && !['income', 'transfer'].includes(draft.envelopeId) ? draft.envelopeId : '';
                 draft.splits = [{ envelopeId: real, amount: '' }, { envelopeId: '', amount: '' }];
                 rerender();
               },
@@ -400,6 +404,7 @@ function renderRow(t, mine) {
       payee: t.payee || '',
       amount: t.amount,
       accountId: t.accountId || '',
+      envelopeId: t.splits ? '' : t.envelopeId || '',
       splits: t.splits ? t.splits.map((p) => ({ envelopeId: p.envelopeId, amount: Math.abs(p.amount) })) : null,
     };
     rerender();
