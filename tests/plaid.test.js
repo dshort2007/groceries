@@ -12,7 +12,7 @@ import { payeeKey as appPayeeKey } from '../js/money.js';
 // The function is written for Supabase's runtime; load a copy here.
 const copy = join(mkdtempSync(join(tmpdir(), 'plaid-')), 'fn.mjs');
 copyFileSync(new URL('../supabase/functions/plaid/index.ts', import.meta.url), copy);
-const { syncItem, payeeKey, uuidFor, makePlaid, withBalances } = await import(pathToFileURL(copy));
+const { syncItem, payeeKey, uuidFor, makePlaid, withBalances, isOwnTransfer } = await import(pathToFileURL(copy));
 
 const bank = (id, date, amount, name, extra = {}) => ({ transaction_id: id, account_id: 'acct-chk', date, amount, name, pending: false, ...extra });
 const item = { item_id: 'item1', access_token: 'secret-token', cursor: null, start_date: '2026-11-27' };
@@ -174,4 +174,22 @@ test("a bank's balances are refreshed, keeping the old ones if the bank doesn't 
   assert.ok(out[0].balanceAt);
   assert.equal(withBalances(stored, undefined), stored);
   assert.equal(withBalances(stored, [{ account_id: 'other', balances: {} }])[0], stored[0]);
+});
+
+test('money moved between your own accounts is filed as a transfer, not left looking like income', async () => {
+  const pfc = (detailed) => ({ personal_finance_category: { primary: detailed.split('_').slice(0, 2).join('_'), detailed } });
+  const f = fakes([page([
+    bank('t1', '2026-11-30', -3339.71, 'Card Payment from Secured Account'), // Chime paying its own card: no label needed
+    bank('t2', '2026-11-30', 0.43, 'Round Up to Savings', pfc('TRANSFER_OUT_SAVINGS')),
+    bank('t3', '2026-11-30', -2489.77, 'Crossroads Payroll', pfc('INCOME_WAGES')),
+    bank('t4', '2026-11-30', -50, 'Zelle from a friend', pfc('TRANSFER_IN_OTHER_TRANSFER_IN')),
+    bank('t5', '2026-11-30', 17.5, 'KROGER #123 NEWNAN', pfc('TRANSFER_OUT_ACCOUNT_TRANSFER')), // the family's own rule wins
+  ])], [account, rule]);
+  const { changes } = await syncItem(item, f.plaid, f.store);
+  const filed = Object.fromEntries(changes.map((r) => [r.data.plaidId, r.data.envelopeId]));
+  assert.deepEqual(filed, { t1: 'transfer', t2: 'transfer', t3: '', t4: '', t5: 'env-groc' });
+
+  // A payment arriving on a card is a transfer; one leaving checking is left to file.
+  assert.equal(isOwnTransfer({ amount: -200, name: 'Payment', ...pfc('LOAN_PAYMENTS_CREDIT_CARD_PAYMENT') }), true);
+  assert.equal(isOwnTransfer({ amount: 200, name: 'Capital One', ...pfc('LOAN_PAYMENTS_CREDIT_CARD_PAYMENT') }), false);
 });

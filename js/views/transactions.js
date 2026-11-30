@@ -432,7 +432,7 @@ function renderRow(t, mine) {
     h(
       'div',
       { class: 'tx-line' },
-      h('span', {}, t.payee || '(no name)', account && h('span', { class: 'muted small' }, ` · ${account}`), t.pending && h('span', { class: 'badge', title: "The bank hasn't finalised this yet, so the amount may still change." }, 'Pending')),
+      h('span', {}, t.payee || '(no name)', t.pending && h('span', { class: 'badge', title: "The bank hasn't finalised this yet, so the amount may still change." }, 'Pending'), account && h('span', { class: 'muted small tx-account' }, account)),
       h('strong', { class: t.amount > 0 ? 'pos' : null }, money(t.amount))
     ),
     h(

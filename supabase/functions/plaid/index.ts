@@ -14,7 +14,7 @@
 
 // Bump this whenever the function changes, so the app can tell when the
 // copy running on Supabase is out of date.
-export const VERSION = 4;
+export const VERSION = 5;
 
 const HOSTS = {
   sandbox: 'https://sandbox.plaid.com',
@@ -43,6 +43,20 @@ export function payeeKey(payee) {
 
 // A stable record id for a bank transaction, so the same transaction can
 // never be added twice.
+// Is this money moving between the family's own accounts rather than being
+// earned or spent? Goes by the bank's own label for the transaction: a move
+// between accounts or to and from savings, or a payment arriving on a card.
+// (A card payment going OUT is left for the family to file: if that card
+// isn't tracked here, the payment is the spending.) Chime's own wording for
+// paying its secured card is recognised too.
+const OWN_TRANSFERS = new Set(['TRANSFER_IN_ACCOUNT_TRANSFER', 'TRANSFER_OUT_ACCOUNT_TRANSFER', 'TRANSFER_IN_SAVINGS', 'TRANSFER_OUT_SAVINGS']);
+export function isOwnTransfer(t) {
+  const label = t.personal_finance_category?.detailed || '';
+  if (OWN_TRANSFERS.has(label)) return true;
+  if (label === 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT' && t.amount < 0) return true; // Plaid: negative is money in
+  return /card payment from secured account/i.test(t.name || '');
+}
+
 export async function uuidFor(text) {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).slice(0, 16);
   bytes[6] = (bytes[6] & 0x0f) | 0x50;
@@ -155,7 +169,9 @@ export async function syncItem(item, plaid, store, now = Date.now()) {
         date: t.date,
         payee,
         amount,
-        envelopeId: rules.get(payeeKey(payee)) || '',
+        // The family's own rule for this payee wins; failing that, a move
+        // between their own accounts is filed as a transfer.
+        envelopeId: rules.get(payeeKey(payee)) || (isOwnTransfer(t) ? 'transfer' : ''),
         accountId,
         plaidAccountId: t.account_id,
         plaidId: t.transaction_id,
