@@ -57,6 +57,7 @@ function goTo(next) {
   view = next;
   render();
   window.scrollTo(0, 0);
+  document.getElementById('scroll').scrollTop = 0; // on a phone the page scrolls inside this
 }
 
 nav.replaceChildren(
