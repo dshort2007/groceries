@@ -14,7 +14,7 @@
 
 // Bump this whenever the function changes, so the app can tell when the
 // copy running on Supabase is out of date.
-export const VERSION = 7;
+export const VERSION = 9;
 
 const HOSTS = {
   sandbox: 'https://sandbox.plaid.com',
@@ -60,6 +60,8 @@ export function isOwnTransfer(t) {
 // purchase out of what's available straight away; the monthly "payment from
 // secured account" just settles the card against that deposit. Counting it
 // would add the month's spending back onto the balance, so it's left out.
+// (Checked against the family's own records: their balance matched the
+// bank to the cent without this entry.)
 export function isBookkeeping(t) {
   return /card payment from secured account/i.test(t.name || '');
 }
