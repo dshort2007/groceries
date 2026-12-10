@@ -668,3 +668,18 @@ button.tx.transfers { display: block; width: 100%; text-align: left; border-top:
 .date-head + button.tx.transfers { border-top: none; margin-top: 0; padding-top: 4px; }
 .tx-account { display: block; }
 button.tx.transfers { border-radius: 0; border-left: none; border-right: none; border-bottom: none; background: none; }
+
+/* Transactions: what still needs an envelope, then a group for each day */
+.needs { border: 1px solid var(--warn); border-radius: 14px; padding: 4px 12px 12px; margin-top: 12px; background: color-mix(in srgb, var(--warn-soft) 45%, transparent); }
+.needs .date-head { color: var(--warn); }
+.needs .mine-pick { margin: 4px 0; }
+.count { color: var(--muted); font-weight: 500; }
+details.day { border-top: 1px solid var(--line); margin-top: 12px; }
+details.day > summary { display: flex; align-items: baseline; gap: 8px; padding: 10px 0 4px; cursor: pointer; list-style: none; }
+details.day > summary::-webkit-details-marker { display: none; }
+details.day > summary::before { content: "›"; color: var(--muted); width: 10px; transition: transform 0.15s; }
+details.day[open] > summary::before { transform: rotate(90deg); }
+details.day > summary > :last-child { margin-left: auto; }
+.day-name { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+details.day > summary + .tx { border-top: none; margin-top: 0; padding-top: 4px; }
+.chips.usual { gap: 6px; }

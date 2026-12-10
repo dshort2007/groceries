@@ -14,7 +14,7 @@
 
 // Bump this whenever the function changes, so the app can tell when the
 // copy running on Supabase is out of date.
-export const VERSION = 6;
+export const VERSION = 7;
 
 const HOSTS = {
   sandbox: 'https://sandbox.plaid.com',
@@ -64,6 +64,29 @@ export function isBookkeeping(t) {
   return /card payment from secured account/i.test(t.name || '');
 }
 
+// The same rule the app uses (js/money.js); tests check they agree.
+// Which envelope a payee's transaction belongs in, going by where the
+// family filed that payee before. `rule` is what's remembered for the
+// payee: `choices` is the last dozen filings, each { e: envelope, a: amount }.
+//   - Always the same envelope: that one.
+//   - Different envelopes (AT&T for phones AND internet): the one whose past
+//     amounts this one matches, but only when it's clear-cut: within 5% of
+//     one envelope's amounts and nowhere near (25%) any other's.
+//   - Otherwise none: better to ask than to guess wrong.
+// `options` lists the envelopes used before, most recent first, to offer as
+// one-tap choices.
+export function pickEnvelope(rule, amount) {
+  if (!rule) return { envelopeId: '', options: [] };
+  const choices = rule.choices?.length ? rule.choices : rule.envelopeId ? [{ e: rule.envelopeId, a: 0 }] : [];
+  const options = [...new Set(choices.map((c) => c.e).reverse())];
+  if (options.length <= 1) return { envelopeId: options[0] || '', options };
+  const size = Math.abs(Number(amount) || 0);
+  const near = (c, share) => c.a > 0 && Math.abs(c.a - size) <= Math.max(0.5, size * share);
+  const close = [...new Set(choices.filter((c) => near(c, 0.05)).map((c) => c.e))];
+  const clear = close.length === 1 && !choices.some((c) => c.e !== close[0] && near(c, 0.25));
+  return { envelopeId: clear ? close[0] : '', options };
+}
+
 export async function uuidFor(text) {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).slice(0, 16);
   bytes[6] = (bytes[6] & 0x0f) | 0x50;
@@ -107,7 +130,7 @@ export async function syncItem(item, plaid, store, now = Date.now()) {
   for (const a of await store.records('account')) {
     if (a.data.plaidAccountId) accountFor.set(a.data.plaidAccountId, a.id);
   }
-  const rules = new Map((await store.records('rule')).map((r) => [r.data.key, r.data.envelopeId]));
+  const rules = new Map((await store.records('rule')).map((r) => [r.data.key, r.data]));
   const earliest = incoming.reduce((min, t) => (t.date < min ? t.date : min), '9999-12-31');
   const typedIn = incoming.length ? await store.manualTxSince(shiftDays(earliest, -5)) : [];
   const claimed = new Set();
@@ -179,7 +202,7 @@ export async function syncItem(item, plaid, store, now = Date.now()) {
         amount,
         // The family's own rule for this payee wins; failing that, a move
         // between their own accounts is filed as a transfer.
-        envelopeId: rules.get(payeeKey(payee)) || (isOwnTransfer(t) ? 'transfer' : ''),
+        envelopeId: pickEnvelope(rules.get(payeeKey(payee)), amount).envelopeId || (isOwnTransfer(t) ? 'transfer' : ''),
         accountId,
         plaidAccountId: t.account_id,
         plaidId: t.transaction_id,

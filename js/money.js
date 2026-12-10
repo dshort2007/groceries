@@ -779,3 +779,34 @@ export function firstShortfall(left, assignments, pay, periodEndOf) {
   }
   return null;
 }
+
+// ---------- Remembering where each payee goes ----------
+
+// Which envelope a payee's transaction belongs in, going by where the
+// family filed that payee before. `rule` is what's remembered for the
+// payee: `choices` is the last dozen filings, each { e: envelope, a: amount }.
+//   - Always the same envelope: that one.
+//   - Different envelopes (AT&T for phones AND internet): the one whose past
+//     amounts this one matches, but only when it's clear-cut: within 5% of
+//     one envelope's amounts and nowhere near (25%) any other's.
+//   - Otherwise none: better to ask than to guess wrong.
+// `options` lists the envelopes used before, most recent first, to offer as
+// one-tap choices.
+export function pickEnvelope(rule, amount) {
+  if (!rule) return { envelopeId: '', options: [] };
+  const choices = rule.choices?.length ? rule.choices : rule.envelopeId ? [{ e: rule.envelopeId, a: 0 }] : [];
+  const options = [...new Set(choices.map((c) => c.e).reverse())];
+  if (options.length <= 1) return { envelopeId: options[0] || '', options };
+  const size = Math.abs(Number(amount) || 0);
+  const near = (c, share) => c.a > 0 && Math.abs(c.a - size) <= Math.max(0.5, size * share);
+  const close = [...new Set(choices.filter((c) => near(c, 0.05)).map((c) => c.e))];
+  const clear = close.length === 1 && !choices.some((c) => c.e !== close[0] && near(c, 0.25));
+  return { envelopeId: clear ? close[0] : '', options };
+}
+
+// The rule for a payee after one more filing: the newest choice is added
+// and only the last dozen are kept, so old habits fade.
+export function rememberChoice(rule, key, envelopeId, amount) {
+  const choices = [...(rule?.choices || []), { e: envelopeId, a: round2(Math.abs(Number(amount) || 0)) }].slice(-12);
+  return { ...rule, key, envelopeId, choices };
+}

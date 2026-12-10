@@ -2,12 +2,11 @@
 // file, file into envelopes, split across envelopes.
 
 import { h, money, num, numberField, rerender } from '../ui.js';
-import { today, readBankCsv, payeeKey, accountBalances } from '../money.js';
+import { today, readBankCsv, payeeKey, accountBalances, pickEnvelope, rememberChoice } from '../money.js';
 import { envelopeSelect, accountSelect, accounts, envelopeName } from './shared.js';
 import { renderBank } from './bank.js';
 import * as db from '../db.js';
 
-let onlyUnfiled = false;
 let limit = 100;
 let editingAccount = null;
 let draft = null; // the transaction being edited, with unsaved changes
@@ -18,6 +17,7 @@ let search = '';
 let filterAccount = '';
 let filterEnvelope = '';
 const openTransfers = new Set(); // days whose transfers between accounts are showing
+const openDays = new Map(); // date -> true/false, for days opened or closed by hand
 
 const TYPES = [['checking', 'Checking'], ['savings', 'Savings'], ['credit', 'Credit card'], ['cash', 'Cash']];
 const rules = () => new Map(db.all('rule').map((r) => [r.key, r]));
@@ -35,11 +35,37 @@ const myEnvelope = () => {
 };
 
 // Remember which envelope this payee goes in, for next time.
-function learn(payee, envelopeId) {
+// Remember where a payee was filed, and for how much: the amount is what
+// tells AT&T's phone bill from its internet bill next time.
+function learn(payee, envelopeId, amount) {
   const key = payeeKey(payee);
   if (!key || !envelopeId || envelopeId === 'split') return;
-  const existing = rules().get(key);
-  if (existing?.envelopeId !== envelopeId) db.put('rule', { ...existing, key, envelopeId });
+  db.put('rule', rememberChoice(rules().get(key), key, envelopeId, amount));
+}
+
+// Where a payee's transaction of this size would be filed, and the
+// envelopes it has been filed under before.
+const guess = (payee, amount) => pickEnvelope(rules().get(payeeKey(payee)), amount);
+
+// Rules saved before amounts were kept only know the last envelope used.
+// Fill them in, once, from the transactions already filed.
+let backfilled = false;
+function backfillRules() {
+  if (backfilled) return;
+  backfilled = true;
+  const history = new Map();
+  const filed = db.all('tx').filter((t) => t.envelopeId && !t.splits).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.created ?? 0) - (b.created ?? 0)));
+  for (const t of filed) {
+    const key = payeeKey(t.payee);
+    if (key) history.set(key, [...(history.get(key) || []), t]);
+  }
+  const known = rules();
+  for (const [key, list] of history) {
+    let rule = known.get(key);
+    if (rule?.choices?.length) continue;
+    for (const t of list.slice(-12)) rule = rememberChoice(rule, key, t.envelopeId, t.amount);
+    db.put('rule', rule);
+  }
 }
 
 // ---------- Accounts ----------
@@ -199,10 +225,10 @@ function renderAddForm() {
             ...base,
             payee: name,
             amount: direction.value === 'out' ? -value : value,
-            envelopeId: envelopeId || rules().get(payeeKey(name))?.envelopeId || '',
+            envelopeId: envelopeId || guess(name, value).envelopeId,
             accountId: from,
           });
-          learn(name, envelopeId);
+          learn(name, envelopeId, value);
         }
         rerender();
       },
@@ -260,21 +286,19 @@ function renderImport() {
             class: 'primary',
             disabled: fresh.length === 0,
             onclick: () => {
-              const known = rules();
               let created = Date.now();
               for (const r of fresh) {
                 db.put('tx', {
                   date: r.date,
                   payee: r.payee,
                   amount: r.amount * sign,
-                  envelopeId: known.get(payeeKey(r.payee))?.envelopeId || '',
+                  envelopeId: guess(r.payee, r.amount).envelopeId,
                   accountId: importAccount,
                   importKey: r.importKey,
                   created: created++,
                 });
               }
               pending = null;
-              onlyUnfiled = true;
               rerender();
             },
           },
@@ -350,7 +374,7 @@ function renderEditor(t) {
       // remembered for this payee, as it is when filing from the list.
       next.envelopeId = draft.envelopeId || '';
       delete next.splits;
-      if (next.envelopeId && next.envelopeId !== t.envelopeId) learn(next.payee, next.envelopeId);
+      if (next.envelopeId && next.envelopeId !== t.envelopeId) learn(next.payee, next.envelopeId, amount);
     }
     draft = null;
     db.put('tx', next);
@@ -394,7 +418,7 @@ function renderEditor(t) {
   );
 }
 
-function renderRow(t, mine) {
+function renderRow(t, mine, showDate) {
   if (draft?.id === t.id) return renderEditor(t);
   const account = db.get(t.accountId)?.name || t.account;
   const edit = () => {
@@ -426,13 +450,14 @@ function renderRow(t, mine) {
     );
   }
 
+  const usual = t.splits ? [] : guess(t.payee, t.amount).options.map((id) => ({ id, name: envelopeName(id) })).filter((e) => e.id === 'income' || e.id === 'transfer' || db.get(e.id)).slice(0, 3);
   return h(
     'div',
     { class: 'tx' },
     h(
       'div',
       { class: 'tx-line' },
-      h('span', {}, t.payee || '(no name)', t.pending && h('span', { class: 'badge', title: "The bank hasn't finalised this yet, so the amount may still change." }, 'Pending'), account && h('span', { class: 'muted small tx-account' }, account)),
+      h('span', {}, t.payee || '(no name)', t.pending && h('span', { class: 'badge', title: "The bank hasn't finalised this yet, so the amount may still change." }, 'Pending'), h('span', { class: 'muted small tx-account' }, [showDate && dayLabel(t.date), account].filter(Boolean).join(' · '))),
       h('strong', { class: t.amount > 0 ? 'pos' : null }, money(t.amount))
     ),
     h(
@@ -440,14 +465,21 @@ function renderRow(t, mine) {
       { class: 'tx-line' },
       t.splits
         ? h('span', { class: 'small' }, 'Split: ', t.splits.map((p) => `${envelopeName(p.envelopeId)} ${money(Math.abs(p.amount))}`).join(' · '))
-        : envelopeSelect(t.envelopeId, (v) => { learn(t.payee, v); db.put('tx', { ...t, envelopeId: v }); rerender(); }, { key: `env-${t.id}` }),
+        : envelopeSelect(t.envelopeId, (v) => { learn(t.payee, v, t.amount); db.put('tx', { ...t, envelopeId: v }); rerender(); }, { key: `env-${t.id}` }),
       // One tap for personal spending. It deliberately doesn't "learn" the
       // payee: buying something for yourself at Target shouldn't send every
       // future Target trip to pocket money.
       mine && !t.envelopeId && !t.splits && t.amount < 0 &&
         h('button', { title: `File under ${mine.name}`, onclick: () => { db.put('tx', { ...t, envelopeId: mine.id }); rerender(); } }, 'Mine'),
       h('button', { class: 'link', onclick: edit }, 'Edit')
-    )
+    ),
+    // Where this payee has gone before, as one-tap choices.
+    usual.length > 0 &&
+      h(
+        'div',
+        { class: 'chips usual' },
+        usual.map((e) => h('button', { class: 'chip plain', onclick: () => { learn(t.payee, e.id, t.amount); db.put('tx', { ...t, envelopeId: e.id }); rerender(); } }, e.name))
+      )
   );
 }
 
@@ -463,7 +495,6 @@ const needsEnvelope = (t) => (t.splits ? t.splits.some((p) => !p.envelopeId) : !
 
 // Does a transaction match what's typed in the search box and the filters?
 function matches(t) {
-  if (onlyUnfiled && !needsEnvelope(t)) return false;
   if (filterAccount && t.accountId !== filterAccount) return false;
   if (filterEnvelope) {
     const ids = t.splits ? t.splits.map((p) => p.envelopeId) : [t.envelopeId];
@@ -477,7 +508,7 @@ function matches(t) {
 export function renderTransactions() {
   const all = db.all('tx').sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.created ?? 0) - (a.created ?? 0)));
   const unfiled = all.filter(needsEnvelope);
-  if (unfiled.length === 0) onlyUnfiled = false;
+  setTimeout(backfillRules, 0);
   const mine = myEnvelope();
   const accountList = accounts();
   const balances = accountBalances(accountList, all);
@@ -503,33 +534,63 @@ export function renderTransactions() {
   const count = h('span', { class: 'muted small' });
   const drawList = () => {
     const shown = all.filter(matches);
-    const filtering = onlyUnfiled || filterAccount || filterEnvelope || search.trim();
+    const filtering = filterAccount || filterEnvelope || search.trim();
     const out = -shown.filter((t) => t.amount < 0 && t.envelopeId !== 'transfer').reduce((sum, t) => sum + t.amount, 0);
     count.textContent = filtering ? `${shown.length} found${out > 0 ? ` · ${money(out)} spent` : ''}` : '';
     const rows = [];
-    let lastDate = null;
     // Money moved between your own accounts (round-ups and the like) is
     // tucked into one line per day, unless you're searching or filtering.
     const isTransfer = (t) => t.envelopeId === 'transfer' && !t.splits && draft?.id !== t.id;
     const page = shown.slice(0, limit);
-    for (const t of page) {
-      const newDay = t.date !== lastDate;
-      if (newDay) rows.push(h('div', { class: 'date-head' }, dayLabel(t.date)));
-      lastDate = t.date;
-      if (!filtering && isTransfer(t) && !openTransfers.has(t.date)) continue;
-      rows.push(renderRow(t, mine));
-    }
-    if (!filtering) {
-      // Add each day's "N transfers" line after that day's other rows.
-      const byDay = new Map();
-      for (const t of page) if (isTransfer(t)) byDay.set(t.date, (byDay.get(t.date) || 0) + 1);
-      for (const [date, n] of byDay) {
-        const open = openTransfers.has(date);
-        const line = h('button', { class: 'tx transfers link', onclick: () => { open ? openTransfers.delete(date) : openTransfers.add(date); rerender(); } }, open ? 'Hide transfers between your accounts' : `${n} transfer${n === 1 ? '' : 's'} between your accounts`);
-        const heads = rows.filter((r) => r.classList?.contains('date-head'));
-        const head = heads.find((r) => r.textContent === dayLabel(date));
-        const next = heads[heads.indexOf(head) + 1];
-        rows.splice(next ? rows.indexOf(next) : rows.length, 0, line);
+    if (filtering) {
+      // Searching or filtering: one plain list, every row showing.
+      let lastDate = null;
+      for (const t of page) {
+        if (t.date !== lastDate) rows.push(h('div', { class: 'date-head' }, dayLabel(t.date)));
+        lastDate = t.date;
+        rows.push(renderRow(t, mine));
+      }
+    } else {
+      // Everything still waiting for an envelope, whatever day it's from.
+      const waiting = page.filter(needsEnvelope);
+      if (waiting.length) {
+        rows.push(
+          h(
+            'section',
+            { class: 'needs' },
+            h('div', { class: 'date-head' }, `Need${waiting.length === 1 ? 's' : ''} an envelope `, h('span', { class: 'count' }, `(${waiting.length})`)),
+            h(
+              'label',
+              { class: 'field inline mine-pick' },
+              h('span', {}, 'My personal spending goes in'),
+              envelopeSelect(mine?.id || '', (v) => { db.put('person', { ...me(), envelopeId: v }); rerender(); }, { special: false, blank: 'Not set' })
+            ),
+            !mine && h('p', { class: 'muted small' }, 'Choose your own pocket-money envelope here and each purchase below gets a one-tap "Mine" button. Each person sets their own.'),
+            waiting.map((t) => renderRow(t, mine, true))
+          )
+        );
+      }
+      // Then one group per day. The newest opens by itself; the rest open
+      // and close with a tap, and stay how you left them.
+      const days = new Map();
+      for (const t of page) if (!needsEnvelope(t)) days.set(t.date, [...(days.get(t.date) || []), t]);
+      let first = true;
+      for (const [date, list] of days) {
+        const open = openDays.has(date) ? openDays.get(date) : first || list.some((t) => t.id === draft?.id);
+        first = false;
+        const transfers = list.filter(isTransfer);
+        const spent = -list.filter((t) => t.amount < 0 && t.envelopeId !== 'transfer').reduce((sum, t) => sum + t.amount, 0);
+        const showTransfers = openTransfers.has(date);
+        rows.push(
+          h(
+            'details',
+            { class: 'day', open, ontoggle: (e) => openDays.set(date, e.target.open) },
+            h('summary', {}, h('span', { class: 'day-name' }, dayLabel(date)), h('span', { class: 'count' }, `(${list.length})`), h('span', { class: 'muted small' }, spent > 0 ? `${money(spent)} spent` : '')),
+            list.filter((t) => showTransfers || !isTransfer(t)).map((t) => renderRow(t, mine)),
+            transfers.length > 0 &&
+              h('button', { class: 'tx transfers link', onclick: () => { showTransfers ? openTransfers.delete(date) : openTransfers.add(date); openDays.set(date, true); rerender(); } }, showTransfers ? 'Hide transfers between your accounts' : `${transfers.length} transfer${transfers.length === 1 ? '' : 's'} between your accounts`)
+          )
+        );
       }
     }
     body.replaceChildren(
@@ -540,7 +601,6 @@ export function renderTransactions() {
   };
   drawList();
 
-  const chip = (label, on, toggle) => h('button', { class: 'chip' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { toggle(); rerender(); } }, label);
   const list = h(
     'div',
     { class: 'card' },
@@ -559,18 +619,9 @@ export function renderTransactions() {
         h(
           'div',
           { class: 'chips' },
-          unfiled.length > 0 && chip(`${unfiled.length} need an envelope`, onlyUnfiled, () => (onlyUnfiled = !onlyUnfiled)),
-          (onlyUnfiled || filterAccount || filterEnvelope || search) && h('button', { class: 'link', onclick: () => { onlyUnfiled = false; filterAccount = filterEnvelope = search = ''; rerender(); } }, 'Clear filters')
+          (filterAccount || filterEnvelope || search) && h('button', { class: 'link', onclick: () => { filterAccount = filterEnvelope = search = ''; rerender(); } }, 'Clear filters')
         )
       ),
-    unfiled.length > 0 &&
-      h(
-        'label',
-        { class: 'field inline mine-pick' },
-        h('span', {}, 'My personal spending goes in'),
-        envelopeSelect(mine?.id || '', (v) => { db.put('person', { ...me(), envelopeId: v }); rerender(); }, { special: false, blank: 'Not set' })
-      ),
-    !mine && unfiled.length > 0 && h('p', { class: 'muted small' }, 'Choose your own pocket-money envelope here and each unfiled purchase gets a one-tap "Mine" button. Each person sets their own.'),
     body
   );
 

@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { weekStart, addDays, addMonths, budgetFor, payoffPlan, readBankCsv, parseCsv, payeeKey, parts, accountBalances, dueAfter, debtStatus, monthlyTargets, billEstimate, findPayment, splitJob, billMonthly, occurrences, paycheckPlan, goalStatus, monthsEnding, monthlyReport, periodOf, suggestBills, priceChanges, netWorth, expectedIncome, untilPayday, neededLater, firstShortfall } from '../js/money.js';
+import { weekStart, addDays, addMonths, budgetFor, payoffPlan, readBankCsv, parseCsv, payeeKey, parts, accountBalances, dueAfter, debtStatus, monthlyTargets, billEstimate, findPayment, splitJob, billMonthly, occurrences, paycheckPlan, goalStatus, monthsEnding, monthlyReport, periodOf, suggestBills, priceChanges, netWorth, expectedIncome, untilPayday, neededLater, firstShortfall, pickEnvelope, rememberChoice } from '../js/money.js';
 
 test('weeks start on Friday', () => {
   assert.equal(weekStart('2026-11-27'), '2026-11-27'); // a Friday
@@ -522,4 +522,40 @@ test('finds the first later week planned for more than there will be', () => {
   // Short straight away when the carryover isn't there.
   assert.deepEqual(firstShortfall(0, later, pay, weekEnd), { end: '2026-12-10', short: 762.43 });
   assert.equal(firstShortfall(100, [], pay, weekEnd), null);
+});
+
+test('picks the envelope a payee usually goes in, and asks when it is not clear', () => {
+  assert.deepEqual(pickEnvelope(undefined, -20), { envelopeId: '', options: [] });
+  // A rule from before choices were kept still works.
+  assert.equal(pickEnvelope({ key: 'KROGER', envelopeId: 'groc' }, -84.12).envelopeId, 'groc');
+
+  // Always the same envelope: any amount.
+  let kroger;
+  for (const amount of [-84.12, -17.5, -6.22]) kroger = rememberChoice(kroger, 'KROGER', 'groc', amount);
+  assert.deepEqual(pickEnvelope(kroger, -250), { envelopeId: 'groc', options: ['groc'] });
+
+  // AT&T bills twice, for two envelopes: the amount tells them apart.
+  let att;
+  att = rememberChoice(att, 'AT T', 'phones', -184.39);
+  att = rememberChoice(att, 'AT T', 'internet', -60.22);
+  assert.equal(pickEnvelope(att, -184.39).envelopeId, 'phones');
+  assert.equal(pickEnvelope(att, -61).envelopeId, 'internet'); // a small price change still matches
+  assert.equal(pickEnvelope(att, -120).envelopeId, ''); // like neither: ask
+  assert.deepEqual(pickEnvelope(att, -120).options, ['internet', 'phones']); // most recent first
+
+  // Eating out lands in different envelopes at similar amounts: always ask.
+  let chick;
+  chick = rememberChoice(chick, 'CHICK FIL', 'dining', -12.29);
+  chick = rememberChoice(chick, 'CHICK FIL', 'pocket', -14.25);
+  chick = rememberChoice(chick, 'CHICK FIL', 'trips', -33.45);
+  assert.equal(pickEnvelope(chick, -12.4).envelopeId, '');
+  assert.equal(pickEnvelope(chick, -33.45).envelopeId, 'trips'); // nothing else is near that amount
+  assert.deepEqual(pickEnvelope(chick, -12.4).options, ['trips', 'pocket', 'dining']);
+
+  // Only the last dozen filings are kept.
+  let rule;
+  for (let i = 0; i < 20; i++) rule = rememberChoice(rule, 'X', i < 5 ? 'old' : 'new', -10 - i);
+  assert.equal(rule.choices.length, 12);
+  assert.deepEqual(pickEnvelope(rule, -5), { envelopeId: 'new', options: ['new'] });
+  assert.equal(rule.envelopeId, 'new');
 });

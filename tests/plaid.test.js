@@ -7,12 +7,12 @@ import { copyFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { payeeKey as appPayeeKey } from '../js/money.js';
+import { payeeKey as appPayeeKey, pickEnvelope as appPick, rememberChoice } from '../js/money.js';
 
 // The function is written for Supabase's runtime; load a copy here.
 const copy = join(mkdtempSync(join(tmpdir(), 'plaid-')), 'fn.mjs');
 copyFileSync(new URL('../supabase/functions/plaid/index.ts', import.meta.url), copy);
-const { syncItem, payeeKey, uuidFor, makePlaid, withBalances, isOwnTransfer } = await import(pathToFileURL(copy));
+const { syncItem, payeeKey, uuidFor, makePlaid, withBalances, isOwnTransfer, pickEnvelope } = await import(pathToFileURL(copy));
 
 const bank = (id, date, amount, name, extra = {}) => ({ transaction_id: id, account_id: 'acct-chk', date, amount, name, pending: false, ...extra });
 const item = { item_id: 'item1', access_token: 'secret-token', cursor: null, start_date: '2026-11-27' };
@@ -192,4 +192,19 @@ test('money moved between your own accounts is filed as a transfer, not left loo
   // A payment arriving on a card is a transfer; one leaving checking is left to file.
   assert.equal(isOwnTransfer({ amount: -200, name: 'Payment', ...pfc('LOAN_PAYMENTS_CREDIT_CARD_PAYMENT') }), true);
   assert.equal(isOwnTransfer({ amount: 200, name: 'Capital One', ...pfc('LOAN_PAYMENTS_CREDIT_CARD_PAYMENT') }), false);
+});
+
+test('a payee that goes in two envelopes is filed by amount, or left to ask', async () => {
+  let att;
+  att = rememberChoice(att, 'AT T', 'env-phones', -184.39);
+  att = rememberChoice(att, 'AT T', 'env-internet', -60.22);
+  const f = fakes([page([
+    bank('a1', '2026-12-08', 184.39, 'AT&T'),
+    bank('a2', '2026-12-08', 60.22, 'AT&T'),
+    bank('a3', '2026-12-08', 99, 'AT&T'),
+  ])], [account, { id: 'r-att', kind: 'rule', data: att }]);
+  const { changes } = await syncItem(item, f.plaid, f.store);
+  assert.deepEqual(changes.map((r) => r.data.envelopeId), ['env-phones', 'env-internet', '']);
+  // The function's copy of the rule agrees with the app's.
+  for (const amount of [-184.39, -60.22, -99, -61, 12]) assert.deepEqual(pickEnvelope(att, amount), appPick(att, amount));
 });
