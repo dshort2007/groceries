@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { weekStart, addDays, addMonths, budgetFor, payoffPlan, readBankCsv, parseCsv, payeeKey, parts, accountBalances, dueAfter, debtStatus, monthlyTargets, billEstimate, findPayment, splitJob, billMonthly, occurrences, paycheckPlan, goalStatus, monthsEnding, monthlyReport, periodOf, suggestBills, priceChanges, netWorth, expectedIncome, untilPayday, neededLater, firstShortfall, pickEnvelope, rememberChoice, mergeEnvelope } from '../js/money.js';
+import { weekStart, addDays, addMonths, budgetFor, payoffPlan, readBankCsv, parseCsv, payeeKey, parts, accountBalances, dueAfter, debtStatus, monthlyTargets, billEstimate, findPayment, splitJob, billMonthly, occurrences, paycheckPlan, goalStatus, monthsEnding, monthlyReport, periodOf, suggestBills, priceChanges, netWorth, expectedIncome, untilPayday, neededLater, firstShortfall, pickEnvelope, rememberChoice, mergeEnvelope, applyPlan } from '../js/money.js';
 
 test('weeks start on Friday', () => {
   assert.equal(weekStart('2026-11-27'), '2026-11-27'); // a Friday
@@ -594,4 +594,62 @@ test('merging an envelope moves everything that pointed at it', () => {
   const total = (d) => { const b = budgetFor({ envelopes: d.envelope.filter((e) => !e.archived), transactions: d.tx, assignments: d.assign }, '2026-12-04'); return [...b.rows.values()].reduce((sum, r) => sum + r.available, 0); };
   const after = { envelope: apply(data.envelope, 'envelope'), tx: apply(data.tx, 'tx'), assign: apply(data.assign, 'assign') };
   assert.equal(Math.round(total(after) * 100), Math.round(total(data) * 100));
+});
+
+test('a changes plan is applied to the data as it is now, skipping what no longer fits', () => {
+  const data = {
+    envelope: [
+      { id: 'journey', name: 'Gas - Dodge Journey', group: 'Transportation', plan: 188 }, { id: 'prius', name: 'Gas - Toyota Prius', group: 'Transportation', plan: 90 },
+      { id: 'meds', name: 'Medications', group: 'Medical' }, { id: 'doc', name: 'Doctor Bills', group: 'Medical' }, { id: 'othermed', name: 'Other Medical', group: 'Medical' },
+      { id: 'crypto', name: 'Crypto Investment', group: 'Investing' }, { id: 'mohela', name: 'Mohela', group: 'Debt' }, { id: 'gone', name: 'Old', archived: true },
+    ],
+    tx: [
+      { id: 't1', date: '2026-12-01', payee: 'Chevron', amount: -40, envelopeId: 'prius' },
+      { id: 't2', date: '2026-12-09', payee: 'Kroger', amount: -5, envelopeId: 'meds' },
+      { id: 't3', date: '2026-12-04', payee: 'Apple Cash, Bank Xfer', amount: 1000, envelopeId: 'transfer' },
+      { id: 't4', date: '2026-12-10', payee: 'Mohela', amount: -76, envelopeId: 'mohela' }, // paid since the plan was written
+    ],
+    assign: [{ id: 'a1', week: '2026-12-04', envelopeId: 'prius', amount: 35 }],
+    bill: [], debt: [], person: [],
+    rule: [{ id: 'r1', key: 'APPLE CASH', envelopeId: 'transfer', choices: [{ e: 'transfer', a: 1000 }] }],
+  };
+  const plan = { app: 'family-budget-plan', steps: [
+    { do: 'merge', from: ['prius'], to: 'journey' },
+    { do: 'set', id: 'journey', name: 'Gas' },
+    { do: 'merge', from: ['doc', 'othermed', 'missing'], to: 'meds' },
+    { do: 'set', id: 'meds', name: 'Medical', group: 'Health & Insurance' },
+    { do: 'merge', from: ['x'], to: 'gone' },
+    { do: 'archive', id: 'crypto' },
+    { do: 'archive', id: 'mohela' },
+    { do: 'archive', id: 'gone' },
+    { do: 'refile', tx: 't3', envelopeId: 'income' },
+    { do: 'refile', tx: 'nope', envelopeId: 'income' },
+  ] };
+  const { changes, lines } = applyPlan(data, plan);
+  const final = (id) => changes.find(([, r]) => r.id === id)?.[1];
+  assert.deepEqual(final('journey'), { id: 'journey', name: 'Gas', group: 'Transportation', plan: 278 });
+  assert.equal(final('prius').archived, true);
+  assert.equal(final('t1').envelopeId, 'journey');
+  assert.equal(final('a1').envelopeId, 'journey');
+  assert.deepEqual([final('meds').name, final('meds').group, final('doc').archived, final('othermed').archived], ['Medical', 'Health & Insurance', true, true]);
+  assert.equal(final('t2'), undefined); // already in the envelope that was kept
+  assert.equal(final('crypto').archived, true);
+  assert.equal(final('mohela'), undefined); // used since: kept
+  assert.equal(final('t3').envelopeId, 'income');
+  assert.deepEqual(pickEnvelope(final('r1'), 1000).options, ['income', 'transfer']); // the payee is no longer assumed to be a transfer
+  assert.equal(changes.filter(([, r]) => r.id === 'journey').length, 1); // each record saved once, in its final form
+  assert.deepEqual(lines.map((l) => (l.skipped ? 'SKIP ' : '') + l.text), [
+    'Merge "Gas - Toyota Prius" into "Gas - Dodge Journey".',
+    'Rename "Gas - Dodge Journey" to "Gas".',
+    'Merge "Doctor Bills", "Other Medical" into "Medications".',
+    'Rename "Medications" to "Medical", in Health & Insurance.',
+    'SKIP Skipped a merge: the envelope to merge into is no longer there.',
+    'Remove "Crypto Investment" (never used).',
+    'SKIP Kept "Mohela": it has been used since this plan was written.',
+    'File Apple Cash, Bank Xfer (2026-12-04, 1000.00) under Income.',
+    'SKIP Skipped re-filing a transaction: it is no longer there.',
+  ]);
+  // Running the same plan again on the result changes nothing more.
+  const after = Object.fromEntries(Object.entries(data).map(([kind, list]) => [kind, list.map((r) => final(r.id) || r)]));
+  assert.equal(applyPlan(after, plan).changes.length, 0);
 });

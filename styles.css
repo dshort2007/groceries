@@ -683,3 +683,5 @@ details.day > summary > :last-child { margin-left: auto; }
 .day-name { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
 details.day > summary + .tx { border-top: none; margin-top: 0; padding-top: 4px; }
 .chips.usual { gap: 6px; }
+
+.plan-lines { margin: 8px 0; padding-left: 20px; display: grid; gap: 4px; font-size: 0.92rem; }

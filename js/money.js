@@ -841,3 +841,69 @@ export function mergeEnvelope(data, fromId, toId) {
   }
   return changes;
 }
+
+// ---------- Applying a prepared list of changes ----------
+
+// A "changes plan" is a small file listing tidy-ups to make in one go:
+//   { do: 'merge', from: [ids], to: id }      fold envelopes into another
+//   { do: 'set', id, name, group }            rename or regroup an envelope
+//   { do: 'archive', id }                     put away an unused envelope
+//   { do: 'refile', tx: id, envelopeId }      file a transaction elsewhere
+// It is worked through against the data as it is NOW, so anything added
+// since the plan was written is carried along. A step that no longer makes
+// sense (the envelope is gone, or one to be put away has been used) is
+// skipped and says so. Returns the records to save, as [kind, record]
+// pairs, and a plain-language line for every step.
+export function applyPlan(data, plan) {
+  const kinds = ['envelope', 'tx', 'assign', 'bill', 'debt', 'person', 'rule'];
+  const now = Object.fromEntries(kinds.map((kind) => [kind, new Map((data[kind] || []).map((r) => [r.id, r]))]));
+  const changed = new Map(); // id -> [kind, record]: the last word on each record
+  const put = (kind, record) => { now[kind].set(record.id, record); changed.set(record.id, [kind, record]); };
+  const envelope = (id) => { const e = now.envelope.get(id); return e && !e.archived ? e : null; };
+  const lines = [];
+  const skip = (why) => lines.push({ text: why, skipped: true });
+
+  for (const step of plan.steps || []) {
+    if (step.do === 'merge') {
+      const to = envelope(step.to);
+      const from = (step.from || []).filter((id) => id !== step.to && envelope(id));
+      if (!to) { skip(`Skipped a merge: the envelope to merge into is no longer there.`); continue; }
+      if (!from.length) { skip(`Skipped merging into "${to.name}": the others are already gone.`); continue; }
+      const names = from.map((id) => envelope(id).name);
+      for (const id of from) {
+        const snapshot = Object.fromEntries(kinds.map((kind) => [kind, [...now[kind].values()]]));
+        for (const [kind, record] of mergeEnvelope(snapshot, id, step.to)) put(kind, record);
+      }
+      lines.push({ text: `Merge ${names.map((n) => `"${n}"`).join(', ')} into "${to.name}".` });
+    } else if (step.do === 'set') {
+      const e = envelope(step.id);
+      if (!e) { skip(`Skipped a rename: that envelope is no longer there.`); continue; }
+      const next = { ...e, ...(step.name ? { name: step.name } : {}), ...(step.group !== undefined ? { group: step.group } : {}) };
+      if (next.name === e.name && (next.group || '') === (e.group || '')) continue;
+      put('envelope', next);
+      lines.push({ text: next.name !== e.name ? `Rename "${e.name}" to "${next.name}"${(next.group || '') !== (e.group || '') ? `, in ${next.group}` : ''}.` : `Move "${e.name}" to ${next.group}.` });
+    } else if (step.do === 'archive') {
+      const e = envelope(step.id);
+      if (!e) continue; // already gone: nothing to say
+      const used = [...now.tx.values()].some((t) => t.envelopeId === e.id || t.splits?.some((p) => p.envelopeId === e.id)) ||
+        [...now.assign.values()].some((a) => a.envelopeId === e.id && Number(a.amount)) ||
+        [...now.bill.values(), ...now.debt.values()].some((r) => r.envelopeId === e.id);
+      if (used) { skip(`Kept "${e.name}": it has been used since this plan was written.`); continue; }
+      put('envelope', { ...e, archived: true });
+      lines.push({ text: `Remove "${e.name}" (never used).` });
+    } else if (step.do === 'refile') {
+      const t = now.tx.get(step.tx);
+      if (!t) { skip('Skipped re-filing a transaction: it is no longer there.'); continue; }
+      if (t.envelopeId === step.envelopeId && !t.splits) continue;
+      const { splits, ...rest } = t;
+      put('tx', { ...rest, envelopeId: step.envelopeId });
+      // Remember the choice, so the next one like it isn't filed the old way.
+      const key = payeeKey(t.payee);
+      const rule = [...now.rule.values()].find((r) => r.key === key);
+      if (key && rule) put('rule', rememberChoice(rule, key, step.envelopeId, t.amount));
+      const label = step.envelopeId === 'income' ? 'Income' : step.envelopeId === 'transfer' ? 'Transfer' : envelope(step.envelopeId)?.name || 'another envelope';
+      lines.push({ text: `File ${t.payee || 'a transaction'} (${t.date}, ${Math.abs(t.amount).toFixed(2)}) under ${label}.` });
+    }
+  }
+  return { changes: [...changed.values()], lines };
+}
