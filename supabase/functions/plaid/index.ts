@@ -14,7 +14,7 @@
 
 // Bump this whenever the function changes, so the app can tell when the
 // copy running on Supabase is out of date.
-export const VERSION = 8;
+export const VERSION = 7;
 
 const HOSTS = {
   sandbox: 'https://sandbox.plaid.com',
@@ -53,6 +53,15 @@ export function isOwnTransfer(t) {
   const label = t.personal_finance_category?.detailed || '';
   if (OWN_TRANSFERS.has(label)) return true;
   return label === 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT' && t.amount < 0; // Plaid: negative is money in
+}
+
+// Entries that are the bank's own bookkeeping and move no money. A secured
+// card (Chime Credit Builder) holds your money in a deposit and takes each
+// purchase out of what's available straight away; the monthly "payment from
+// secured account" just settles the card against that deposit. Counting it
+// would add the month's spending back onto the balance, so it's left out.
+export function isBookkeeping(t) {
+  return /card payment from secured account/i.test(t.name || '');
 }
 
 // The same rule the app uses (js/money.js); tests check they agree.
@@ -181,6 +190,7 @@ export async function syncItem(item, plaid, store, now = Date.now()) {
       continue;
     }
 
+    if (isBookkeeping(t)) continue; // moves no money: see isBookkeeping
     const payee = t.merchant_name || t.name || '';
     changes.push({
       id: await uuidFor('plaid:' + t.transaction_id),
