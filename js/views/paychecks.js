@@ -69,7 +69,7 @@ function renderPaydays(paychecks) {
 
 export function renderPaychecks() {
   const paychecks = db.all('paycheck').sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
-  const plan = paycheckPlan(paychecks, db.all('bill'), today());
+  const plan = paycheckPlan(paychecks, db.all('bill').filter((b) => !b.paused), today());
 
   const periods = plan.map((p) =>
     h(

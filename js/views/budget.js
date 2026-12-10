@@ -1,8 +1,8 @@
 // The weekly envelope budget.
 
 import { h, money, num, numberField, rerender, goTo } from '../ui.js';
-import { today, addDays, weekStart, budgetFor, monthlyTargets, goalStatus, expectedIncome, neededLater } from '../money.js';
-import { budgetMode, setBudgetMode, budgetPeriod } from './shared.js';
+import { today, addDays, weekStart, budgetFor, monthlyTargets, goalStatus, expectedIncome, neededLater, mergeEnvelope } from '../money.js';
+import { budgetMode, setBudgetMode, budgetPeriod, activeBills } from './shared.js';
 import * as db from '../db.js';
 
 let cursor = today(); // any date inside the week or month on screen
@@ -153,6 +153,28 @@ function renderEnvelope(e, row, target, rows) {
       // Optional savings goal: an amount to build up to, and by when.
       numberField('Goal amount', e.goalAmount || '', (v) => update('goalAmount', v ?? 0), { key: `goal-${e.id}`, placeholder: 'None' }),
       h('label', { class: 'field' }, h('span', {}, 'Goal date'), h('input', { type: 'date', value: e.goalDate || '', data: { key: `goald-${e.id}` }, onchange: (ev) => update('goalDate', ev.target.value) })),
+      // Fold this envelope into another: its transactions, budget amounts,
+      // bills and remembered payees all move across.
+      h(
+        'label',
+        { class: 'field' },
+        h('span', {}, 'Merge into'),
+        h(
+          'select',
+          {
+            onchange: (ev) => {
+              const to = db.get(ev.target.value);
+              ev.target.value = '';
+              if (!to || !confirm(`Move everything in "${e.name}" into "${to.name}"?\n\nIts transactions, budget amounts, bills and remembered payees all move across, and "${e.name}" is removed. This can't be undone, except by restoring a backup.`)) return;
+              const data = Object.fromEntries(['envelope', 'tx', 'assign', 'bill', 'debt', 'person', 'rule'].map((kind) => [kind, db.all(kind)]));
+              for (const [kind, record] of mergeEnvelope(data, e.id, to.id)) db.put(kind, record);
+              rerender();
+            },
+          },
+          h('option', { value: '' }, 'Choose…'),
+          db.all('envelope').filter((o) => !o.archived && o.id !== e.id).sort((x, y) => x.name.localeCompare(y.name)).map((o) => h('option', { value: o.id }, o.name))
+        )
+      ),
       h(
         'button',
         {
@@ -245,7 +267,7 @@ const monthly = budgetMode() === 'month';
     periodEnd
   );
   const left = budget.leftToAssign;
-  const targets = monthlyTargets(envelopes, db.all('bill'));
+  const targets = monthlyTargets(envelopes, activeBills());
 
   const nav = h(
     'div',

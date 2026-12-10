@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { weekStart, addDays, addMonths, budgetFor, payoffPlan, readBankCsv, parseCsv, payeeKey, parts, accountBalances, dueAfter, debtStatus, monthlyTargets, billEstimate, findPayment, splitJob, billMonthly, occurrences, paycheckPlan, goalStatus, monthsEnding, monthlyReport, periodOf, suggestBills, priceChanges, netWorth, expectedIncome, untilPayday, neededLater, firstShortfall, pickEnvelope, rememberChoice } from '../js/money.js';
+import { weekStart, addDays, addMonths, budgetFor, payoffPlan, readBankCsv, parseCsv, payeeKey, parts, accountBalances, dueAfter, debtStatus, monthlyTargets, billEstimate, findPayment, splitJob, billMonthly, occurrences, paycheckPlan, goalStatus, monthsEnding, monthlyReport, periodOf, suggestBills, priceChanges, netWorth, expectedIncome, untilPayday, neededLater, firstShortfall, pickEnvelope, rememberChoice, mergeEnvelope } from '../js/money.js';
 
 test('weeks start on Friday', () => {
   assert.equal(weekStart('2026-11-27'), '2026-11-27'); // a Friday
@@ -558,4 +558,40 @@ test('picks the envelope a payee usually goes in, and asks when it is not clear'
   assert.equal(rule.choices.length, 12);
   assert.deepEqual(pickEnvelope(rule, -5), { envelopeId: 'new', options: ['new'] });
   assert.equal(rule.envelopeId, 'new');
+});
+
+test('merging an envelope moves everything that pointed at it', () => {
+  const data = {
+    envelope: [{ id: 'journey', name: 'Gas - Dodge Journey', plan: 188 }, { id: 'prius', name: 'Gas - Toyota Prius', plan: 90 }, { id: 'groc', name: 'Groceries' }],
+    tx: [
+      { id: 't1', amount: -40.57, envelopeId: 'prius' },
+      { id: 't2', amount: -35.03, envelopeId: 'journey' },
+      { id: 't3', amount: -60, envelopeId: 'split', splits: [{ envelopeId: 'prius', amount: -20 }, { envelopeId: 'groc', amount: -40 }] },
+      { id: 't4', amount: -84.12, envelopeId: 'groc' },
+    ],
+    assign: [{ id: 'a1', week: '2026-12-04', envelopeId: 'prius', amount: 35 }, { id: 'a2', week: '2026-12-04', envelopeId: 'journey', amount: 50 }],
+    bill: [{ id: 'b1', name: 'Fuel card', envelopeId: 'prius' }],
+    debt: [],
+    person: [{ id: 'p1', envelopeId: 'groc' }],
+    rule: [
+      { id: 'r1', key: 'CHEVRON', envelopeId: 'journey', choices: [{ e: 'journey', a: 40 }, { e: 'prius', a: 38 }] },
+      { id: 'r2', key: 'KROGER', envelopeId: 'groc', choices: [{ e: 'groc', a: 84 }] },
+    ],
+  };
+  const changes = mergeEnvelope(data, 'prius', 'journey');
+  const changed = (kind) => changes.filter(([k]) => k === kind).map(([, r]) => r);
+  assert.deepEqual(changed('tx').map((t) => [t.id, t.envelopeId, t.splits?.map((p) => p.envelopeId)]), [['t1', 'journey', undefined], ['t3', 'split', ['journey', 'groc']]]);
+  assert.deepEqual(changed('assign').map((a) => [a.id, a.envelopeId]), [['a1', 'journey']]);
+  assert.deepEqual(changed('bill').map((b) => b.envelopeId), ['journey']);
+  assert.equal(changed('person').length, 0);
+  // The gas stations now only know one envelope, so they file themselves again.
+  assert.deepEqual(changed('rule').map((r) => r.id), ['r1']);
+  assert.deepEqual(pickEnvelope(changed('rule')[0], -39), { envelopeId: 'journey', options: ['journey'] });
+  assert.deepEqual(changed('envelope'), [{ id: 'journey', name: 'Gas - Dodge Journey', plan: 278 }, { id: 'prius', name: 'Gas - Toyota Prius', plan: 90, archived: true }]);
+
+  // The money adds up the same before and after.
+  const apply = (records, kind) => records.map((r) => changed(kind).find((c) => c.id === r.id) || r);
+  const total = (d) => { const b = budgetFor({ envelopes: d.envelope.filter((e) => !e.archived), transactions: d.tx, assignments: d.assign }, '2026-12-04'); return [...b.rows.values()].reduce((sum, r) => sum + r.available, 0); };
+  const after = { envelope: apply(data.envelope, 'envelope'), tx: apply(data.tx, 'tx'), assign: apply(data.assign, 'assign') };
+  assert.equal(Math.round(total(after) * 100), Math.round(total(data) * 100));
 });

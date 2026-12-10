@@ -28,7 +28,7 @@ function gather() {
   const { start: week, end: periodEnd } = budgetPeriod(now);
   const month = now.slice(0, 7);
   const envelopes = db.all('envelope');
-  const bills = db.all('bill');
+  const bills = db.all('bill').filter((b) => !b.paused);
   // Each envelope with its real monthly target (from its bills, if any).
   const targets = monthlyTargets(envelopes, bills);
   const live = envelopes.filter((e) => !e.archived).map((e) => ({ ...e, plan: targets.get(e.id).amount }));
@@ -145,7 +145,7 @@ function looseEnds(d) {
   if (stale.length) add('debts', `Balances not updated in over a month: ${stale.map((x) => x.name).join(', ')}. Enter the figure from the latest statement.`, 'info');
   const unlinked = d.owing.filter((x) => !x.envelopeId);
   if (unlinked.length) add('debts', `Not linked to an envelope, so payments won't bring the balance down: ${unlinked.map((x) => x.name).join(', ')}.`, 'info');
-  const maybeBills = suggestBills(d.txs, d.bills, db.get('00000000-0000-4000-8000-000000000006')?.notBills, d.now);
+  const maybeBills = suggestBills(d.txs, db.all('bill'), db.get('00000000-0000-4000-8000-000000000006')?.notBills, d.now);
   if (maybeBills.length) add('bills', `${plural(maybeBills.length, 'regular payment')} ${maybeBills.length === 1 ? 'looks' : 'look'} like ${maybeBills.length === 1 ? 'a bill' : 'bills'} you haven't set up: ${maybeBills.slice(0, 3).map((f) => f.name).join(', ')}.`, 'info');
   for (const c of priceChanges(d.txs, d.now).slice(0, 3)) add('bills', `${c.name} went ${c.change > 0 ? 'up' : 'down'} from ${money(c.was)} to ${money(c.now)}.`, 'info');
   const noAmount = d.bills.filter((b) => !(Number(b.amount) > 0));

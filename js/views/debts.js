@@ -3,7 +3,7 @@
 
 import { h, money, num, numberField, rerender, goTo } from '../ui.js';
 import { payoffPlan, debtStatus, billMonthly, today } from '../money.js';
-import { envelopeSelect } from './shared.js';
+import { envelopeSelect, activeBills } from './shared.js';
 import * as db from '../db.js';
 
 export const SETTINGS_ID = '00000000-0000-4000-8000-000000000002';
@@ -143,7 +143,7 @@ export function renderDebts() {
   const extra = Number(settings.debtExtra) || 0;
   const strategy = debtStrategy();
   const txs = db.all('tx');
-  const bills = db.all('bill');
+  const bills = activeBills();
   const status = new Map(debts.map((d) => [d.id, debtStatus(d, txs)]));
   const current = debts.map((d) => ({ ...d, balance: status.get(d.id).balance }));
   // For the payoff math, use what's really being paid on each.

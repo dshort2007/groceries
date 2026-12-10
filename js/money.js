@@ -810,3 +810,34 @@ export function rememberChoice(rule, key, envelopeId, amount) {
   const choices = [...(rule?.choices || []), { e: envelopeId, a: round2(Math.abs(Number(amount) || 0)) }].slice(-12);
   return { ...rule, key, envelopeId, choices };
 }
+
+// ---------- Merging one envelope into another ----------
+
+// Everything that pointed at envelope `fromId` is pointed at `toId`
+// instead: transactions (and the pieces of split ones), budget amounts,
+// bills, debts, each person's pocket-money choice and the remembered
+// payees. `data` holds the records by kind. Returns the changed records as
+// [kind, record] pairs, ending with the two envelopes: the one kept takes
+// on the other's monthly target, and the other is put away.
+export function mergeEnvelope(data, fromId, toId) {
+  const changes = [];
+  const swap = (id) => (id === fromId ? toId : id);
+  for (const t of data.tx || []) {
+    const splits = t.splits?.map((p) => ({ ...p, envelopeId: swap(p.envelopeId) }));
+    if (t.envelopeId === fromId || t.splits?.some((p) => p.envelopeId === fromId)) changes.push(['tx', { ...t, envelopeId: swap(t.envelopeId), ...(splits ? { splits } : {}) }]);
+  }
+  for (const kind of ['assign', 'bill', 'debt', 'person']) {
+    for (const r of data[kind] || []) if (r.envelopeId === fromId) changes.push([kind, { ...r, envelopeId: toId }]);
+  }
+  for (const r of data.rule || []) {
+    if (r.envelopeId !== fromId && !r.choices?.some((c) => c.e === fromId)) continue;
+    changes.push(['rule', { ...r, envelopeId: swap(r.envelopeId), ...(r.choices ? { choices: r.choices.map((c) => ({ ...c, e: swap(c.e) })) } : {}) }]);
+  }
+  const from = (data.envelope || []).find((e) => e.id === fromId);
+  const to = (data.envelope || []).find((e) => e.id === toId);
+  if (from && to) {
+    changes.push(['envelope', { ...to, plan: round2((Number(to.plan) || 0) + (Number(from.plan) || 0)) }]);
+    changes.push(['envelope', { ...from, archived: true }]);
+  }
+  return changes;
+}

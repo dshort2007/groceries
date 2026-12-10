@@ -14,7 +14,7 @@
 // Optional setting (Supabase > Edge Functions > Secrets):
 //   NOTIFY_TZ   the family's time zone, default America/New_York
 
-export const VERSION = 2;
+export const VERSION = 3;
 
 // Where the family's alert choices, and the function's own notes on what it
 // has already told people, are kept among the app's records.
@@ -125,7 +125,7 @@ const dayAfter = (date) => new Date(Date.parse(date) + 86400000).toISOString().s
 // null when there's nothing worth interrupting anyone for.
 export function digest(records, today) {
   const of = (kind) => records.filter((r) => r.kind === kind && !r.deleted).map((r) => ({ id: r.id, ...r.data }));
-  const bills = of('bill').filter((b) => b.nextDue);
+  const bills = of('bill').filter((b) => b.nextDue && !b.paused); // a paused bill is left out
   const tomorrow = dayAfter(today);
   const overdue = bills.filter((b) => b.nextDue < today).map((b) => b.name);
   const dueToday = bills.filter((b) => b.nextDue === today).map((b) => b.name);

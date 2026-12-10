@@ -117,8 +117,20 @@ function renderBill(bill, available, payment) {
         'div',
         { class: 'button-row' },
         h('button', { class: 'primary', onclick: () => { editingId = null; rerender(); } }, 'Done'),
+        bill.paused
+          ? h('button', { onclick: () => { editingId = null; resume(bill); } }, 'Resume this bill')
+          : h('button', { title: "Keep the bill but stop counting it as due until you resume it", onclick: () => { editingId = null; update({ paused: true }); } }, 'Pause this bill'),
         h('button', { class: 'danger', onclick: () => { if (confirm(`Remove ${bill.name}?`)) { editingId = null; db.remove(bill.id); rerender(); } } }, 'Remove')
       )
+    );
+  }
+
+  if (bill.paused) {
+    return h(
+      'div',
+      { class: 'tx bill' },
+      h('div', { class: 'tx-line' }, h('span', {}, h('strong', {}, bill.name), h('div', { class: 'muted small' }, [bill.payTo && `To ${bill.payTo}`, Number(bill.amount) > 0 && money(Number(bill.amount))].filter(Boolean).join(' · '))), h('span', { class: 'badge' }, 'Paused')),
+      h('div', { class: 'tx-line' }, h('button', { onclick: () => resume(bill) }, 'Resume'), h('button', { class: 'link', onclick: () => { editingId = bill.id; rerender(); } }, 'Edit'))
     );
   }
 
@@ -188,9 +200,21 @@ export function renderBills() {
   return [tabs, ...(mode === 'paychecks' ? renderPaychecks() : renderCalendar())];
 }
 
+// Switch a paused bill back on. If its due date went by while it was
+// paused, move it on to the next one that hasn't.
+function resume(bill) {
+  const next = { ...bill };
+  delete next.paused;
+  for (let i = 0; i < 400 && next.nextDue && next.nextDue < today(); i++) next.nextDue = dueAfter(next);
+  db.put('bill', next);
+  rerender();
+}
+
 function renderCalendar() {
   if (tidyNames(db.all('bill'))) rerender();
-  const bills = db.all('bill').sort((a, b) => (a.nextDue < b.nextDue ? -1 : a.nextDue > b.nextDue ? 1 : 0));
+  const everyBill = db.all('bill').sort((a, b) => (a.nextDue < b.nextDue ? -1 : a.nextDue > b.nextDue ? 1 : 0));
+  const bills = everyBill.filter((b) => !b.paused);
+  const paused = everyBill.filter((b) => b.paused);
   const now = today();
   const weekEnd = addDays(weekStart(now), 6);
   const monthOut = addDays(now, 30);
@@ -324,7 +348,7 @@ function renderCalendar() {
 
   // ---- Regular payments that look like bills but aren't set up ----
   const settings = db.get(SUGGEST_SETTINGS) || { id: SUGGEST_SETTINGS };
-  const found = suggestBills(txs, bills, settings.notBills, now);
+  const found = suggestBills(txs, everyBill, settings.notBills, now);
   const suggestions =
     found.length > 0 &&
     h(
@@ -371,11 +395,19 @@ function renderCalendar() {
 
   return [
     summary,
-    bills.length === 0 && h('p', { class: 'empty' }, 'No bills yet. Add the ones that come around on a schedule.'),
+    everyBill.length === 0 && h('p', { class: 'empty' }, 'No bills yet. Add the ones that come around on a schedule.'),
     tools,
     suggestions,
     changed,
     ...(sortBy === 'date' ? cards : [flat]),
+    paused.length > 0 &&
+      h(
+        'details',
+        { class: 'card' },
+        h('summary', {}, `Paused (${paused.length})`),
+        h('p', { class: 'muted small' }, "These aren't counted as due, in envelope targets, or in alerts until you resume them."),
+        paused.map((b) => renderBill(b))
+      ),
     paid,
     addForm,
   ];

@@ -47,3 +47,7 @@ export const budgetMode = () => (db.get(SETTINGS)?.budgetPeriod === 'month' ? 'm
 export const setBudgetMode = (mode) => db.put('settings', { ...db.get(SETTINGS), id: SETTINGS, budgetPeriod: mode });
 // The budget period a date falls in, under the family's choice.
 export const budgetPeriod = (date) => periodOf(date, budgetMode());
+
+// Bills that are switched on. A paused bill keeps its details but is left
+// out of what's due, what envelopes need, and the alerts.
+export const activeBills = () => db.all('bill').filter((b) => !b.paused);

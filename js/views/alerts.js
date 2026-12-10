@@ -8,7 +8,7 @@ import { stableId } from '../storage.js';
 import * as db from '../db.js';
 
 // The version of supabase/functions/notify/index.ts this app expects.
-const FUNCTION_VERSION = 2;
+const FUNCTION_VERSION = 3;
 
 // The family's choices about what to be told. Keep the defaults in step
 // with DEFAULT_ALERTS in supabase/functions/notify/index.ts.
