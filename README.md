@@ -177,6 +177,29 @@ Anthropic's Claude and shows the answer. Two things to know first:
    deploy.
 4. In the app: the **Ask** tab.
 
+## Kitchen display (optional)
+
+A board for a tablet on the wall or counter: the next few days on the
+calendar, this week's dinners, to-dos and the grocery list. No money, no
+documents, no passwords. To-dos and groceries can be ticked off from it.
+
+Any family login can see it by adding `?display` to the app's address. For
+a screen that's left on, give it a login of its own that can reach nothing
+else:
+
+1. **Supabase > Authentication > Users > Add user**: create a login for the
+   display, with its own email and password.
+2. **Supabase SQL Editor**: put that email in the last statement of
+   `supabase/setup-display.sql` and run it.
+3. If you use the family calendar, redeploy the `calendar` function with
+   the current `supabase/functions/calendar/index.ts`.
+4. On the display, open the app and sign in with that login. It goes
+   straight to the board.
+
+The database enforces the limit, not just the screen: that login can only
+read to-dos, meals and the grocery list, and can only change to-dos and
+grocery items.
+
 ## Prices from a cart screenshot
 
 The grocery list can take prices from a screenshot of an online cart without

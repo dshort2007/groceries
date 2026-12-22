@@ -15,6 +15,8 @@ import { renderCalendar } from './views/calendar.js';
 import { renderDocs } from './views/docs.js';
 import { renderAsk } from './views/ask.js';
 import { renderPasswords } from './views/passwords.js';
+import { renderDisplay, startDisplay } from './views/display.js';
+import { calendarForDisplay } from './views/calendar.js';
 import { renderSideJob, sideJobSettings } from './views/sidejob.js';
 import { renderReports, recordSnapshot } from './views/reports.js';
 import { renderBackup } from './views/backup.js';
@@ -54,18 +56,22 @@ const statusEl = document.getElementById('save-note');
 const signOutButton = document.getElementById('sign-out');
 let view = 'budget';
 let open = false; // true once the tabs are showing
+// The kitchen display: the whole app is one board, with no tabs. A
+// display-only login always gets it; a family login can ask for it by
+// adding ?display to the address.
+let display = /[?&]display\b/.test(location.search);
 
 const isTyping = () => ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName);
 
 function render() {
   if (!open) return;
-  drawNav();
+  if (!display) drawNav();
   main.dataset.view = view; // lets the styles lay out each page to suit
   // Put the cursor back in the box it was in before the redraw.
   const key = document.activeElement?.dataset?.key;
   let content;
   try {
-    content = [groupTabs(), ...page(view)[2]()].filter(Boolean);
+    content = (display ? renderDisplay() : [groupTabs(), ...page(view)[2]()]).filter(Boolean);
   } catch (err) {
     // A bug in one tab should say so, not leave the old tab on screen.
     console.error(err);
@@ -170,6 +176,12 @@ async function openApp() {
   signOutButton.hidden = false;
   try {
     if (!(await db.isMember())) {
+      // Not family, but it may be the kitchen display's own login.
+      if (await db.isViewer()) {
+        calendarForDisplay();
+        await db.sync();
+        return showDisplay();
+      }
       return showMessage('Not set up yet', "This login isn't on the family list. Add its email in supabase/setup-finance.sql and run that in Supabase.");
     }
   } catch (err) {
@@ -178,6 +190,7 @@ async function openApp() {
     if (err?.code) return showMessage("Couldn't load", err.message, h('button', { class: 'primary', onclick: openApp }, 'Try again'));
   }
   await db.sync();
+  if (display) return showDisplay();
   if (!db.get(GROCERY_ID) && db.all('gstore').length === 0) {
     // Carry over the list from the first version of the app, once.
     const old = await db.oldGroceryList().catch(() => null);
@@ -197,12 +210,22 @@ async function openApp() {
   setTimeout(recordSnapshot, 20000);
 }
 
+function showDisplay() {
+  display = true;
+  open = true;
+  document.body.classList.remove('signed-out');
+  document.body.classList.add('display');
+  startDisplay();
+  render();
+}
+
 async function start() {
   if (db.configured && !db.ready) {
     return main.replaceChildren(h('p', { class: 'empty' }, "The app didn't load completely. Check your connection and reload the page."));
   }
   const user = await db.start();
   if (!db.configured) {
+    if (display) return showDisplay();
     open = true;
     view = db.all('envelope').length > 0 ? 'overview' : 'budget';
     recordSnapshot();
