@@ -101,6 +101,31 @@ function parseRule(value) {
   return rule.FREQ ? rule : null;
 }
 
+// How one event is written in a calendar file: just the lines that decide
+// when it shows (no notes, guests or links). For working out why an event
+// appears when it shouldn't.
+const TIMING = ['SUMMARY', 'DTSTART', 'DTEND', 'DURATION', 'RRULE', 'RDATE', 'EXDATE', 'RECURRENCE-ID', 'STATUS', 'SEQUENCE'];
+export function eventTiming(text, uid) {
+  const lines = String(text || '').replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n');
+  const out = [];
+  let block = null;
+  let depth = 0;
+  for (const line of lines) {
+    const upper = line.trim().toUpperCase();
+    if (upper === 'BEGIN:VEVENT') { block = []; depth = 0; continue; }
+    if (!block) continue;
+    if (upper.startsWith('BEGIN:')) { depth++; continue; }
+    if (upper.startsWith('END:') && depth > 0) { depth--; continue; }
+    if (upper === 'END:VEVENT') {
+      if (block.some((l) => /^UID[;:]/i.test(l) && l.slice(l.indexOf(':') + 1).trim() === uid)) out.push(block.filter((l) => TIMING.includes(l.split(/[;:]/)[0].toUpperCase())).join('\n'));
+      block = null;
+      continue;
+    }
+    if (depth === 0) block.push(line);
+  }
+  return out.join('\n--\n');
+}
+
 // Turn a calendar file into its events. Each has: uid, title, location,
 // start (clock numbers), zone, allDay, length (ms, or days when all-day),
 // rule, skip (dates left out of a repeat) and moved (the original date,
@@ -259,14 +284,14 @@ export function eventsBetween(events, from, to) {
       const first = dayNumber(on);
       for (let n = Math.max(first, fromDay); n < first + ev.length && n <= toDay; n++) {
         const d = fromDayNumber(n);
-        out.push({ date: isoDate(d.y, d.m, d.d), title: ev.title, location: ev.location, allDay: true, start: null, end: null });
+        out.push({ uid: ev.uid, date: isoDate(d.y, d.m, d.d), title: ev.title, location: ev.location, allDay: true, start: null, end: null });
       }
       return;
     }
     const start = instant({ ...ev.start, ...on }, ev.zone);
     const date = localDate(start);
     if (date < from || date > to) return;
-    out.push({ date, title: ev.title, location: ev.location, allDay: false, start, end: new Date(start.getTime() + ev.length) });
+    out.push({ uid: ev.uid, date, title: ev.title, location: ev.location, allDay: false, start, end: new Date(start.getTime() + ev.length) });
   };
 
   for (const ev of events) {
