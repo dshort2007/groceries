@@ -695,3 +695,10 @@ details.day > summary + .tx { border-top: none; margin-top: 0; padding-top: 4px;
 .fund-rest summary { cursor: pointer; font-weight: 600; }
 .fund-status { margin: 0 4px 12px; }
 .fund-status button { margin-left: 6px; }
+
+/* ---------- Meals ---------- */
+.meal-day { padding: 10px 0; display: grid; gap: 6px; }
+.meal-day + .meal-day { border-top: 1px solid var(--line); }
+.meal-day.tonight > .tx-line strong { color: var(--accent); }
+.meal-day .meal-name { flex: 2; }
+.meal-buy { padding: 5px 0; }

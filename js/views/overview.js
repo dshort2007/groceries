@@ -7,6 +7,8 @@ import { today, addDays, weekStart, budgetFor, accountBalances, debtStatus, payo
 import { bankSummary } from './bank.js';
 import { budgetPeriod } from './shared.js';
 import { when, span, SETTINGS_ID, debtStrategy, planPayment } from './debts.js';
+import { dinnerOn } from './meals.js';
+import { openSection } from './more.js';
 import * as db from '../db.js';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -291,6 +293,16 @@ export function renderOverview() {
   const debtTotal = d.sum(d.owing, (x) => x.balance);
   const plan = d.owing.length ? payoffPlan(d.owing, d.extra, debtStrategy()) : null;
 
+  // Tonight's dinner, once the family has started planning meals.
+  const dinner = dinnerOn(d.now);
+  const tonight =
+    dinner &&
+    h(
+      'button',
+      { class: 'card payday', onclick: () => { openSection('meals'); goTo('more'); } },
+      h('div', { class: 'tx-line' }, h('span', {}, h('span', { class: 'muted small' }, 'Dinner tonight'), h('h2', {}, dinner.meal)), dinner.cook && h('span', { class: 'muted small' }, `${dinner.cook} is cooking`))
+    );
+
   const hour = new Date().getHours();
   const hero = h(
     'div',
@@ -302,6 +314,7 @@ export function renderOverview() {
 
   return [
     hero,
+    tonight,
     h(
       'div',
       { class: 'tiles' },

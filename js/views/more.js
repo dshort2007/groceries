@@ -2,16 +2,20 @@
 
 import { h, rerender } from '../ui.js';
 import { renderGroceries } from './groceries.js';
+import { renderMeals } from './meals.js';
 import { renderSideJob, sideJobSettings } from './sidejob.js';
 import { renderReports } from './reports.js';
 import { renderBackup } from './backup.js';
 import { renderAlerts } from './alerts.js';
 
 let section = 'groceries';
+// Lets another page open More on a particular section.
+export const openSection = (id) => { section = id; };
 
 export function renderMore() {
   const sections = [
     ['groceries', 'Groceries', renderGroceries],
+    ['meals', 'Meals', renderMeals],
     ['reports', 'Reports', renderReports],
     ['sidejob', sideJobSettings().name, renderSideJob],
     ['alerts', 'Alerts', renderAlerts],
