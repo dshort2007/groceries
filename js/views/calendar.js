@@ -13,7 +13,7 @@
 
 import { h, money, rerender } from '../ui.js';
 import { today, addDays, occurrences } from '../money.js';
-import { parseCalendar, eventsBetween, calendarUrl } from '../calendar.js';
+import { parseCalendar, eventsBetween, eventTiming, calendarUrl } from '../calendar.js';
 import { activeBills } from './shared.js';
 import { dinnerOn } from './meals.js';
 import * as db from '../db.js';
@@ -30,6 +30,7 @@ let problem = ''; // why the last refresh failed, if it did
 let failedAt = 0; // when it failed, so it can be tried again later
 let adding = null; // the "connect a calendar" form, while it's open
 let coloring = null; // the calendar whose colour is being picked
+let asking = null; // the event whose "Why is this here?" is open
 let displayOnly = false; // a display login: it can't see the calendar records
 export const calendarForDisplay = () => { displayOnly = true; };
 
@@ -54,14 +55,16 @@ async function refresh() {
     const to = addDays(today(), AHEAD);
     const events = [];
     const errors = {};
+    const written = {}; // how each event is written in its calendar, for "Why is this here?"
     const labels = (result.feeds || []).map((f) => ({ id: f.id, name: f.name, who: f.who, color: f.color }));
     for (const f of result.feeds || []) {
       if (f.error) { errors[f.id] = f.error; continue; }
       for (const e of eventsBetween(parseCalendar(f.text), from, to)) {
-        events.push({ feed: f.id, date: e.date, title: e.title, location: e.location, allDay: e.allDay, start: e.start?.getTime() || 0, end: e.end?.getTime() || 0 });
+        if (e.uid && !written[f.id + '|' + e.uid]) written[f.id + '|' + e.uid] = eventTiming(f.text, e.uid).slice(0, 4000);
+        events.push({ feed: f.id, uid: e.uid, date: e.date, title: e.title, location: e.location, allDay: e.allDay, start: e.start?.getTime() || 0, end: e.end?.getTime() || 0 });
       }
     }
-    localStorage.setItem(CACHE, JSON.stringify({ at: Date.now(), events, errors, labels }));
+    localStorage.setItem(CACHE, JSON.stringify({ at: Date.now(), events, errors, labels, written }));
   } catch (err) {
     failedAt = Date.now();
     problem = /not found|failed to send|404/i.test(err?.message || '') ? "The calendar helper isn't set up on Supabase yet. See \"Family calendar\" in the README." : err?.message || "Couldn't refresh the calendars.";
@@ -135,11 +138,31 @@ function renderDay(date, events, hub, now) {
         { class: 'cal-event' },
         h('span', { class: 'cal-dot', style: `background:${e.source.color || COLORS[0]}`, 'aria-hidden': 'true' }),
         h('span', { class: 'cal-time' }, e.allDay ? 'All day' : timeOf(e.start)),
-        h('span', {}, e.title, h('div', { class: 'muted small' }, [e.source.who || e.source.name, !e.allDay && e.end > e.start && `until ${timeOf(e.end)}`, e.location].filter(Boolean).join(' · ')))
+        h(
+          'span',
+          {},
+          h('button', { class: 'cal-title', 'aria-expanded': String(asking === whyKey(e)), onclick: () => { asking = asking === whyKey(e) ? null : whyKey(e); rerender(); } }, e.title),
+          h('div', { class: 'muted small' }, [e.source.who || e.source.name, !e.allDay && e.end > e.start && `until ${timeOf(e.end)}`, e.location].filter(Boolean).join(' · ')),
+          asking === whyKey(e) && why(e)
+        )
       )
     ),
     hub.map((e) => h('div', { class: 'cal-event hub' }, h('span', { class: 'cal-dot', 'aria-hidden': 'true' }), h('span', { class: 'cal-time' }, e.tag), h('span', {}, e.title, e.note && h('span', { class: 'muted small' }, ' · ' + e.note)))),
     dinner && h('div', { class: 'cal-event hub' }, h('span', { class: 'cal-dot', 'aria-hidden': 'true' }), h('span', { class: 'cal-time' }, 'Dinner'), h('span', {}, dinner.meal, dinner.cook && h('span', { class: 'muted small' }, ' · ' + dinner.cook)))
+  );
+}
+
+// "Why is this here?": how the event is written in its calendar. Only its
+// title, times and repeat rule; no notes or guests.
+const whyKey = (e) => `${e.feed}|${e.uid}|${e.date}|${e.start}`;
+function why(e) {
+  const text = [`Shown: ${e.date} ${e.allDay ? 'all day' : timeOf(e.start)} · ${e.source.name}`, readCache().written?.[e.feed + '|' + e.uid] || '(Tap "Check now" below, then open this again.)'].join('\n');
+  return h(
+    'div',
+    { class: 'cal-why' },
+    h('div', { class: 'muted small' }, 'How this event is written in the calendar. If it shouldn\'t be here, copy this and send it along.'),
+    h('pre', {}, text),
+    h('button', { class: 'link', onclick: (ev) => { navigator.clipboard?.writeText(text); ev.target.textContent = 'Copied'; } }, 'Copy')
   );
 }
 

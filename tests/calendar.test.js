@@ -3,7 +3,7 @@ process.env.TZ = 'America/New_York'; // "this device" for these tests
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCalendar, eventsBetween, calendarUrl } from '../js/calendar.js';
+import { eventTiming, parseCalendar, eventsBetween, calendarUrl } from '../js/calendar.js';
 
 const cal = (...events) => ['BEGIN:VCALENDAR', ...events.flatMap((lines) => ['BEGIN:VEVENT', ...lines, 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n');
 const list = (text, from, to) => eventsBetween(parseCalendar(text), from, to).map((e) => `${e.date} ${e.allDay ? 'all-day' : e.start.toISOString().slice(11, 16)} ${e.title}`);
@@ -94,4 +94,16 @@ test('a cancelled date of a repeating event is left out, and "every weekday" ski
     '2026-12-30 all-day Walk',
     '2026-12-30 20:30 Work Out',
   ]);
+});
+
+test('how an event is written: timing lines only, for every part of the event', () => {
+  const text = cal(
+    ['UID:30', 'SUMMARY:Work Out', 'DESCRIPTION:private notes', 'ATTENDEE:mailto:someone@example.com', 'DTSTART;TZID=America/New_York:20261216T153000', 'RRULE:FREQ=WEEKLY', 'EXDATE;TZID=America/New_York:20261223T153000'],
+    ['UID:31', 'SUMMARY:Other', 'DTSTART:20261216T100000Z'],
+    ['UID:30', 'SUMMARY:Work Out', 'RECURRENCE-ID;TZID=America/New_York:20261230T153000', 'DTSTART;TZID=America/New_York:20261230T170000']
+  );
+  assert.equal(
+    eventTiming(text, '30'),
+    'SUMMARY:Work Out\nDTSTART;TZID=America/New_York:20261216T153000\nRRULE:FREQ=WEEKLY\nEXDATE;TZID=America/New_York:20261223T153000\n--\nSUMMARY:Work Out\nRECURRENCE-ID;TZID=America/New_York:20261230T153000\nDTSTART;TZID=America/New_York:20261230T170000'
+  );
 });
