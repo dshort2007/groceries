@@ -752,3 +752,11 @@ nav .wide-only { display: none; }
 .cal-feed { padding: 8px 0; border-top: 1px solid var(--line); }
 .cal-help { margin-top: 12px; display: grid; gap: 6px; }
 .cal-help p { margin: 0; }
+.stack-form { display: grid; gap: 8px; margin-top: 14px; }
+.stack-form p { margin: 0; }
+
+/* ---------- Documents ---------- */
+.doc-pick { display: grid; gap: 8px; }
+.doc-pick input[type="file"] { width: 100%; }
+button.link.doc-open { text-align: left; color: var(--text); text-decoration: none; padding: 0; flex: 1; min-width: 0; font-weight: 500; }
+.doc-search { width: 100%; margin-bottom: 12px; }

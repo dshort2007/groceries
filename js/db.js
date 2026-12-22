@@ -257,6 +257,30 @@ export async function callFunction(name, body) {
   throw err;
 }
 
+// ---------- Files (the Documents page) ----------
+// Files live in a private storage folder on Supabase, set up by
+// supabase/setup-documents.sql. Only the family's logins can reach it.
+const FILES = 'documents';
+
+const fileProblem = (error) => new Error(/bucket not found/i.test(error.message) ? "The documents folder isn't set up on Supabase yet. Run supabase/setup-documents.sql (see the README)." : error.message);
+
+export async function uploadFile(path, file) {
+  const { error } = await client.storage.from(FILES).upload(path, file, { contentType: file.type || 'application/octet-stream' });
+  if (error) throw fileProblem(error);
+}
+
+// A link that opens the file and stops working after a few minutes.
+export async function fileLink(path) {
+  const { data, error } = await client.storage.from(FILES).createSignedUrl(path, 300);
+  if (error) throw fileProblem(error);
+  return data.signedUrl;
+}
+
+export async function removeFile(path) {
+  const { error } = await client.storage.from(FILES).remove([path]);
+  if (error) throw fileProblem(error);
+}
+
 // The grocery list saved by the first version of the app, if there is one.
 export async function oldGroceryList() {
   const { data } = await client.from('households').select('data').eq('user_id', user.id).maybeSingle();

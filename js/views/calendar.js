@@ -136,7 +136,7 @@ function renderFeeds(list, errors) {
     h(
       'form',
       {
-        class: 'account-form',
+        class: 'stack-form',
         onsubmit: (e) => {
           e.preventDefault();
           const url = calendarUrl(adding.url);

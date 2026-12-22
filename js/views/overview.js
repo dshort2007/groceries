@@ -8,6 +8,7 @@ import { bankSummary } from './bank.js';
 import { budgetPeriod } from './shared.js';
 import { when, span, SETTINGS_ID, debtStrategy, planPayment } from './debts.js';
 import { eventsToday, eventTime } from './calendar.js';
+import { docsExpiring } from './docs.js';
 import { dinnerOn } from './meals.js';
 import { todoToday } from './tasks.js';
 import * as db from '../db.js';
@@ -103,9 +104,6 @@ function looseEnds(d) {
 
   for (const b of d.overdue) add('bills', `Overdue: ${b.name} was due ${plural(daysBetween(b.nextDue, d.now), 'day')} ago. Pay it, or mark it paid.`, 'urgent');
   const bank = bankSummary();
-  if (bank.outdated) add('tx', 'The bank function on Supabase is an older version. Paste in the latest code and deploy it.', 'info');
-  for (const item of bank.items.filter((i) => i.error)) add('tx', `${item.institution} has stopped sending transactions. It needs you to reconnect.`, 'urgent');
-
   // Judged on this week or month alone: money already assigned to later
   // periods is waiting on later pay.
   // With pay still expected this period, the plan is judged counting it.
@@ -153,6 +151,13 @@ function looseEnds(d) {
   for (const c of priceChanges(d.txs, d.now).slice(0, 3)) add('bills', `${c.name} went ${c.change > 0 ? 'up' : 'down'} from ${money(c.was)} to ${money(c.now)}.`, 'info');
   const noAmount = d.bills.filter((b) => !(Number(b.amount) > 0));
   if (noAmount.length) add('bills', `No amount entered for ${noAmount.map((b) => b.name).join(', ')}.`, 'info');
+
+  // Documents with an expiry date that has passed or is coming up.
+  const expiring = docsExpiring();
+  if (expiring.length > 2) add('docs', `${expiring.length} documents have expired or expire soon: ${expiring.slice(0, 3).map((x) => x.name).join(', ')}${expiring.length > 3 ? '…' : ''}.`, 'info');
+  else for (const doc of expiring) add('docs', doc.expires < d.now ? `${doc.name} expired on ${doc.expires.slice(5).replace('-', '/')}. Replace it under Documents.` : `${doc.name} expires in ${plural(daysBetween(d.now, doc.expires), 'day')}.`, 'info');
+  if (bank.outdated) add('tx', 'The bank function on Supabase is an older version. Paste in the latest code and deploy it.', 'info');
+  for (const item of bank.items.filter((i) => i.error)) add('tx', `${item.institution} has stopped sending transactions. It needs you to reconnect.`, 'urgent');
 
   return ends;
 }

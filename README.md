@@ -54,6 +54,9 @@ transactions, a debt payoff planner, and a grocery price planner.
   with the hub's own dates (bills, paydays, to-dos, dinner) alongside. It
   reads Apple, Outlook and Google calendars; events are still added in
   those apps. Today's events show on the Home page.
+- **More > Documents**: a private place for insurance cards, school forms,
+  the car registration and the like. Each can have a category, a person
+  and an expiry date; anything expired or about to shows on the Home page.
 - **More > Reports**: income against spending by month and by year, where
   the money went compared with usual, the biggest payees, bills that don't
   come every month, and net worth over time.
@@ -132,6 +135,17 @@ family's data, never in this repository.
    - **Google**: in Google Calendar on a computer, Settings > the calendar >
      Integrate calendar, and copy the "Secret address in iCal format".
 3. In the app: **More > Calendar > Connect a calendar**, and paste the link.
+
+## Documents (optional)
+
+Files are kept in a private storage folder on Supabase that only the
+family's logins can open. Supabase's free plan includes 1 GB of file storage.
+
+1. **Supabase SQL Editor**: run `supabase/setup-documents.sql`. It creates
+   the folder and the rules that keep it private.
+2. In the app: **More > Documents**, and add a photo, scan or PDF.
+
+The Backup file lists the documents but doesn't contain the files.
 
 ## Prices from a cart screenshot
 
