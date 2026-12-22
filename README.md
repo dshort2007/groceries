@@ -192,9 +192,11 @@ with the current `supabase/functions/notify/index.ts` to add:
 
 - to the morning summary: today's to-dos, dinner, chores waiting for
   approval, and documents expiring within a week;
-- an alert when a kid ticks off a chore that pays.
+- an alert when a kid ticks off a chore that pays;
+- an end-of-day summary at 8pm (the time can be changed): what got done,
+  what's still open, what was spent, and what tomorrow holds.
 
-Both can be switched off under **More > Alerts**. Notifications go to the
+Each can be switched off under **More > Alerts**. Notifications go to the
 parents' devices; a kid's login can't subscribe.
 
 ## Kids' logins and allowance (optional)

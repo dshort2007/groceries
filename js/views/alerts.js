@@ -13,7 +13,7 @@ const FUNCTION_VERSION = 4;
 // The family's choices about what to be told. Keep the defaults in step
 // with DEFAULT_ALERTS in supabase/functions/notify/index.ts.
 const SETTINGS_ID = '00000000-0000-4000-8000-000000000008';
-const DEFAULTS = { family: true, chores: true, summary: true, toFile: true, income: true, large: true, largeOver: 200, overspent: true, low: true, lowUnder: 100, quietFrom: 21, quietTo: 7 };
+const DEFAULTS = { evening: true, eveningAt: 20, family: true, chores: true, summary: true, toFile: true, income: true, large: true, largeOver: 200, overspent: true, low: true, lowUnder: 100, quietFrom: 21, quietTo: 7 };
 const choices = () => ({ ...DEFAULTS, ...(db.get(SETTINGS_ID)?.alerts || {}) });
 const choose = (changes) => {
   db.put('settings', { ...db.get(SETTINGS_ID), id: SETTINGS_ID, alerts: { ...choices(), ...changes } });
@@ -37,6 +37,7 @@ function renderChoices() {
     tick('summary', 'A summary each morning: bills overdue, due today or due tomorrow, and overspent envelopes'),
     tick('family', "In that summary: today's to-dos, dinner, chores to approve and documents about to expire"),
     tick('chores', 'A kid ticking off a chore that pays, so you can approve it'),
+    tick('evening', "An end-of-day summary: what got done, what's still open, what was spent, and what tomorrow holds, at", hour('eveningAt', 'End-of-day summary time')),
     tick('income', 'Money arriving (a deposit of $200 or more)'),
     tick('large', 'A purchase over $', amount('largeOver')),
     tick('toFile', 'New bank transactions that need an envelope'),
@@ -206,7 +207,7 @@ export function renderAlerts() {
         'div',
         { class: 'button-row' },
         h('button', { disabled: !!state.busy || devices.length === 0, onclick: () => run('test', (r) => (r.sent > 0 ? `Test sent to ${r.sent} of ${r.devices} device${r.devices === 1 ? '' : 's'}. It should arrive within a few seconds.` : `Nothing could be sent${r.failed?.length ? ` (${r.failed.join(', ')})` : ''}.`)) }, state.busy === 'test' ? 'Sending…' : 'Send a test'),
-        h('button', { disabled: !!state.busy, onclick: () => run('preview', (r) => (r.summary ? `Today's would say: "${r.summary.title}. ${r.summary.body}"` : "Nothing to report today, so no notification would be sent.")) }, "What would today's say?")
+        h('button', { disabled: !!state.busy, onclick: () => run('preview', (r) => (r.evening ? `Tonight's would say: "${r.evening.body}" ` : '') + (r.summary ? `Today's would say: "${r.summary.title}. ${r.summary.body}"` : "Nothing to report today, so no notification would be sent.")) }, "What would today's say?")
       ),
       state.message && h('p', {}, state.message)
     ),

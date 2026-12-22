@@ -172,12 +172,44 @@ export function digest(records, today, settings = {}) {
   return { title, body: lines.join(' ') };
 }
 
+// The end-of-day summary: what got done, what's still open, what was
+// spent, and what tomorrow holds. Null when there's nothing to say.
+export function evening(records, today) {
+  const of = (kind) => records.filter((r) => r.kind === kind && !r.deleted).map((r) => ({ id: r.id, ...r.data }));
+  const tomorrow = dayAfter(today);
+  const tasks = of('task');
+  const done = tasks.filter((t) => (t.done && t.doneOn === today) || t.lastDone === today);
+  const open = tasks.filter((t) => !t.done && t.due && t.due <= today);
+  const spent = of('tx').filter((t) => t.date === today && Number(t.amount) < 0 && t.envelopeId !== 'transfer');
+  const total = spent.reduce((sum, t) => sum - Number(t.amount), 0);
+  const waiting = of('earn').filter((e) => e.status === 'pending');
+
+  const ahead = [];
+  const bills = of('bill').filter((b) => !b.paused && b.nextDue === tomorrow).map((b) => b.name);
+  if (bills.length) ahead.push(`${names(bills)} due`);
+  const todo = tasks.filter((t) => !t.done && t.due === tomorrow).map((t) => (t.who ? `${t.title} (${t.who})` : t.title));
+  if (todo.length) ahead.push(`to do: ${names(todo)}`);
+  const dinner = of('dinner').find((d) => d.date === tomorrow && (d.slot || 'dinner') === 'dinner' && d.meal);
+  if (dinner) ahead.push(`dinner is ${dinner.meal}`);
+
+  const lines = [];
+  if (done.length) lines.push(`Done today: ${names(done.map((t) => t.title))}.`);
+  if (open.length) lines.push(`Still open: ${names(open.map((t) => t.title))}.`);
+  if (spent.length) lines.push(`Spent today: ${dollars(total)} across ${plural(spent.length, 'purchase')}.`);
+  if (waiting.length) lines.push(`${plural(waiting.length, 'chore')} waiting for approval.`);
+  if (ahead.length) lines.push(`Tomorrow: ${ahead.join('; ')}.`);
+  if (lines.length === 0) return null;
+  return { title: 'End of day', body: lines.join(' ') };
+}
+
 // ---------- Things worth telling people as they happen ----------
 
 export const DEFAULT_ALERTS = {
   summary: true, // the morning summary
   family: true, // ...including to-dos, dinner and chores to approve
   chores: true, // a chore ticked off and waiting for approval
+  evening: true, // the end-of-day summary...
+  eveningAt: 20, // ...at 8pm
   toFile: true, // new bank transactions that need an envelope
   income: true, // money arriving
   large: true, // a big purchase
@@ -329,7 +361,7 @@ async function handle(req) {
     const records = check(await db.from('records').select('id, kind, data, deleted').in('kind', ['bill', 'envelope', 'assign', 'tx', 'account', 'push', 'settings', 'notifystate', 'task', 'dinner', 'earn', 'doc']).eq('deleted', false).limit(20000));
     const settings = { ...DEFAULT_ALERTS, ...(records.find((r) => r.id === ALERT_SETTINGS)?.data?.alerts || {}) };
     const summary = digest(records, today, settings);
-    if (action === 'preview') return reply({ version: VERSION, summary });
+    if (action === 'preview') return reply({ version: VERSION, summary, evening: evening(records, today) });
 
     // Send to every subscribed device. One that has gone away (the app was
     // removed, or permission withdrawn) answers 404 or 410: forget it.
@@ -366,6 +398,12 @@ async function handle(req) {
     if (settings.summary && hour >= 9 && state.summaryDate !== today) {
       state.summaryDate = today;
       if (summary) alerts.push(summary);
+    }
+    // The end-of-day summary goes out at the first check at or after its hour.
+    if (settings.evening && hour >= Number(settings.eveningAt) && state.eveningDate !== today) {
+      state.eveningDate = today;
+      const wrap = evening(records, today);
+      if (wrap) alerts.push(wrap);
     }
     let sent = 0;
     for (const alert of alerts) sent += await broadcast(alert);
