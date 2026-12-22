@@ -58,6 +58,10 @@ transactions, a debt payoff planner, and a grocery price planner.
 - **More > Side business**: log each job and see how it divides between the
   business, family savings and personal pay, by percentages you set.
 
+On a phone the tabs sit along the bottom. On a wide screen (an iPad on its
+side, or a computer) they become a sidebar that lists every section, and the
+Overview spreads into two columns.
+
 Each family member signs in with their own login. Changes sync between
 devices within about 15 seconds, and each envelope, transaction or debt syncs
 on its own, so two people can work at the same time.

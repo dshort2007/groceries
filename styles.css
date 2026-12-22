@@ -711,3 +711,30 @@ details.day > summary + .tx { border-top: none; margin-top: 0; padding-top: 4px;
 .task.got .task-title { text-decoration: line-through; color: var(--muted); }
 .task-filter { align-items: center; margin: 0 2px 10px; }
 .account-form + .fields, .account-form + .link { margin-top: 10px; }
+
+/* ---------- Wide screens: an iPad on its side, or a computer ----------
+   The tabs become a sidebar down the left with every section listed, and
+   the content gets the rest of the width. A phone is untouched. */
+nav .wide-only { display: none; }
+@media (min-width: 900px) {
+  body { display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: auto 1fr auto; column-gap: 32px; align-items: start; max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+  header, main, footer, body > nav { max-width: none; margin: 0; padding: 0; }
+  header { grid-column: 1; grid-row: 1; }
+  body > nav { grid-column: 1; grid-row: 2; position: sticky; top: 16px; flex-direction: column; gap: 2px; overflow: visible; margin: 0; }
+  footer { grid-column: 1; grid-row: 3; align-self: end; padding: 16px 0; }
+  main { grid-column: 2; grid-row: 1 / span 3; padding: 22px 0 40px; max-width: 760px; }
+  nav button { width: 100%; justify-content: flex-start; padding: 10px 14px; border-radius: 12px; font-size: 1rem; }
+  nav .wide-only { display: inline-flex; }
+  nav .narrow-only { display: none; }
+  /* The sidebar lists these, so the row of section buttons isn't needed. */
+  .subtabs.sections { display: none; }
+  /* Signed out, there's no sidebar: let the sign-in box sit in the middle. */
+  .signed-out main { grid-column: 1 / -1; margin: 0 auto; width: 100%; }
+
+  /* The home page spreads into two columns of cards. */
+  main[data-view="overview"] { max-width: none; columns: 2; column-gap: 20px; }
+  main[data-view="overview"] > * { break-inside: avoid; }
+  main[data-view="overview"] > .hero, main[data-view="overview"] > .tiles, main[data-view="overview"] > .home-today { column-span: all; }
+  .home-today { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: 12px; align-items: start; }
+  main[data-view="overview"] > .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

@@ -327,8 +327,8 @@ export function renderOverview() {
 
   return [
     hero,
-    tonight,
-    toDo,
+    // Today at a glance: side by side when there's room.
+    (tonight || toDo) && h('div', { class: 'home-today' }, tonight, toDo),
     h(
       'div',
       { class: 'tiles' },

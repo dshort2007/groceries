@@ -9,7 +9,7 @@ import { renderTransactions } from './views/transactions.js';
 import { renderBills } from './views/bills.js';
 import { renderDebts } from './views/debts.js';
 import { GROCERY_ID } from './views/groceries.js';
-import { renderMore } from './views/more.js';
+import { renderMore, moreSections, currentSection, openSection } from './views/more.js';
 import { refreshBank, syncBank, resumeBankLink } from './views/bank.js';
 import { recordSnapshot } from './views/reports.js';
 
@@ -33,9 +33,8 @@ const isTyping = () => ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeE
 
 function render() {
   if (!open) return;
-  for (const tab of nav.children) {
-    tab.setAttribute('aria-current', tab.dataset.view === view ? 'page' : 'false');
-  }
+  drawNav();
+  main.dataset.view = view; // lets the styles lay out each page to suit
   // Put the cursor back in the box it was in before the redraw.
   const key = document.activeElement?.dataset?.key;
   let content;
@@ -60,9 +59,20 @@ function goTo(next) {
   document.getElementById('scroll').scrollTop = 0; // on a phone the page scrolls inside this
 }
 
-nav.replaceChildren(
-  ...TABS.map(([id, label]) => h('button', { data: { view: id }, onclick: () => goTo(id) }, icon(id), h('span', {}, label)))
-);
+// The navigation. On a phone it's the six tabs along the bottom. On a wide
+// screen (an iPad on its side, a computer) it's a sidebar with room for
+// everything, so each section under More is listed too and the More tab
+// itself is hidden. Which set shows is decided in styles.css.
+function drawNav() {
+  const tabs = TABS.map(([id, label]) =>
+    h('button', { class: id === 'more' ? 'narrow-only' : null, data: { view: id }, 'aria-current': id === view ? 'page' : 'false', onclick: () => goTo(id) }, icon(id), h('span', {}, label))
+  );
+  const sections = moreSections().map(([id, label]) =>
+    h('button', { class: 'wide-only', data: { view: 'more', section: id }, 'aria-current': view === 'more' && currentSection() === id ? 'page' : 'false', onclick: () => { openSection(id); goTo('more'); } }, icon(id), h('span', {}, label))
+  );
+  nav.replaceChildren(...tabs, ...sections);
+}
+drawNav();
 setRenderer(render, goTo);
 
 // When another device changes something, redraw, but never while someone
