@@ -1,11 +1,11 @@
-# Family Budget
+# DCHome Hub
 
 A private budgeting app for one household: a weekly envelope budget,
 transactions, a debt payoff planner, and a grocery price planner.
 
 ## What it does
 
-- **Overview**: where things stand today (cash, money left to assign, bills
+- **Home**: where things stand today (cash, money left to assign, bills
   due, debt), a list of loose ends that each link to where you fix them,
   this month's spending against plan, and a few observations.
 - **Budget**: zero-based envelope budgeting, by the week (starting Friday)
@@ -36,20 +36,34 @@ transactions, a debt payoff planner, and a grocery price planner.
   (avalanche), and the debts listed in the order that plan pays them off.
   Each shows its next bill, flags a bill below the minimum, and comes down
   as payments are recorded from its envelope.
-- **More > Groceries**: a shared grocery list with prices at each store.
+- **Groceries**: a shared grocery list with prices at each store.
   Compares what you'd actually pay (and the price per unit), handles name
   brand versus store brand, remembers how prices have moved, finds the
   cheapest plan across stores, and turns it into a checklist for shopping.
   Kroger-family stores can look prices up automatically.
-- **More > Meals**: a week of dinners and who's cooking, with breakfast and
+- **Meals**: a week of dinners and who's cooking, with breakfast and
   lunch if you switch them on. Each meal remembers what it needs from the
   store, with amounts ("2 lb ground beef"), and anything not already on the
   grocery list can be added to it in one tap. Tonight's dinner shows on the
-  Overview.
-- **More > To do**: the family's to-do list. One-off jobs, chores that come
+  Home page.
+- **To do**: the family's to-do list. One-off jobs, chores that come
   round every week, and upkeep like the air filter or an oil change, each
   with an optional person, date and list. Ticking off something that
-  repeats moves it to its next date. What's due today shows on the Overview.
+  repeats moves it to its next date. What's due today shows on the Home page.
+- **Ask**: put a question to an AI assistant about your own numbers
+  ("can we afford new tires this month?"). It reads a summary of where
+  things stand and answers in plain words. It can't change anything.
+- **More > Calendar**: everyone's calendars on one page, a week at a time,
+  with the hub's own dates (bills, paydays, to-dos, dinner) alongside. It
+  reads Apple, Outlook and Google calendars; events are still added in
+  those apps. Today's events show on the Home page.
+- **More > Documents**: a private place for insurance cards, school forms,
+  the car registration and the like. Each can have a category, a person
+  and an expiry date; anything expired or about to shows on the Home page.
+- **More > Passwords**: the family's logins behind one passphrase. Entries
+  are encrypted on the device before they're saved, so they can't be read
+  on Supabase, in a backup, or by the assistant. There is no reset: a
+  forgotten passphrase means the entries can't be opened.
 - **More > Reports**: income against spending by month and by year, where
   the money went compared with usual, the biggest payees, bills that don't
   come every month, and net worth over time.
@@ -58,9 +72,10 @@ transactions, a debt payoff planner, and a grocery price planner.
 - **More > Side business**: log each job and see how it divides between the
   business, family savings and personal pay, by percentages you set.
 
-On a phone the tabs sit along the bottom. On a wide screen (an iPad on its
-side, or a computer) they become a sidebar that lists every section, and the
-Overview spreads into two columns.
+On a phone there are seven tabs along the bottom: Home, Money (Budget,
+Transactions, Bills and Debts), Groceries, Meals, To do, Ask and More. On a wide
+screen (an iPad on its side, or a computer) they become a sidebar that lists
+every page, and the Home page spreads into two columns.
 
 Each family member signs in with their own login. Changes sync between
 devices within about 15 seconds, and each envelope, transaction or debt syncs
@@ -105,13 +120,67 @@ Then use **Transactions > Bank connections** in the app.
    `KROGER_CLIENT_SECRET`.
 3. **Supabase > Edge Functions**: create a function named `kroger`, paste in
    `supabase/functions/kroger/index.ts`, turn off "Verify JWT", and deploy.
-4. In the app: **More > Groceries > Stores**, open your Kroger store, and use
+4. In the app: **Groceries > Stores**, open your Kroger store, and use
    "Look up prices from Kroger" to pick the location.
+
+## Family calendar (optional)
+
+The Calendar page reads each calendar through the private link its own app
+gives out (an "iCal" or ".ics" link). Anyone holding a link can read that
+calendar, so treat them like passwords. They're stored with the rest of the
+family's data, never in this repository.
+
+1. **Supabase > Edge Functions**: create a function named `calendar`, paste
+   in `supabase/functions/calendar/index.ts`, turn off "Verify JWT", and
+   deploy. It needs no secrets. (It uses the permissions granted by
+   `supabase/setup-plaid.sql`; run that first if you never set up banks.)
+2. Get a link for each calendar:
+   - **Apple**: in the Calendar app, tap the "i" beside the calendar, turn
+     on Public Calendar, then Share Link.
+   - **Outlook (Microsoft 365)**: in Outlook on the web, Settings > Calendar
+     > Shared calendars > Publish a calendar, and copy the ICS link.
+   - **Google**: in Google Calendar on a computer, Settings > the calendar >
+     Integrate calendar, and copy the "Secret address in iCal format".
+3. In the app: **More > Calendar > Connect a calendar**, and paste the link.
+
+## Documents (optional)
+
+Files are kept in a private storage folder on Supabase that only the
+family's logins can open. Supabase's free plan includes 1 GB of file storage.
+
+1. **Supabase SQL Editor**: run `supabase/setup-documents.sql`. It creates
+   the folder and the rules that keep it private.
+2. In the app: **More > Documents**, and add a photo, scan or PDF.
+
+The Backup file lists the documents but doesn't contain the files.
+
+## Assistant (optional)
+
+The Ask page sends your question, with a summary of the family's data, to
+Anthropic's Claude and shows the answer. Two things to know first:
+
+- **It costs money per question**, billed to your own Anthropic account:
+  typically a few cents each. Set a monthly spend limit in the Anthropic
+  Console so it can never surprise you.
+- **The summary leaves Supabase**: account balances, envelopes, bills,
+  debts, the last 60 days of transactions, to-dos, meals, calendar events
+  and document names go to Anthropic to be answered. Files and calendar
+  links are never sent. The Ask page shows exactly what's sent, and
+  `js/assistant.js` is where it's decided. Anthropic keeps API requests
+  for a limited time (about 30 days); its privacy terms say how they're used.
+
+1. Create an account at console.anthropic.com, add a little credit, set a
+   spend limit, and create an API key.
+2. **Supabase > Edge Functions > Secrets**: add `ANTHROPIC_API_KEY`.
+3. **Supabase > Edge Functions**: create a function named `assistant`, paste
+   in `supabase/functions/assistant/index.ts`, turn off "Verify JWT", and
+   deploy.
+4. In the app: the **Ask** tab.
 
 ## Prices from a cart screenshot
 
 The grocery list can take prices from a screenshot of an online cart without
-any setup: under **More > Groceries > List**, "Add prices from a cart
+any setup: under **Groceries > List**, "Add prices from a cart
 screenshot" copies instructions to give a chatbot you already use (ChatGPT,
 Claude...) along with the screenshot, and reads the reply you paste back.
 

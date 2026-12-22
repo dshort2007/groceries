@@ -166,7 +166,7 @@ export function renderAlerts() {
       'p',
       { class: 'warn' },
       isApple() && !installed()
-        ? 'On an iPhone or iPad, notifications only work from the home-screen app. Open Family Budget from its icon on your home screen and come back to this page.'
+        ? 'On an iPhone or iPad, notifications only work from the home-screen app. Open DCHome Hub from its icon on your home screen and come back to this page.'
         : "This browser can't receive notifications."
     );
   } else if (mine) {

@@ -31,7 +31,7 @@ async function restore(file) {
     if (!confirm(`Restore ${backup.records.length} records from the backup made on ${backup.made}? Anything in the backup replaces what is here now. Things added since the backup are kept.`)) return;
     message = `Restored ${db.importAll(backup.records)} records.`;
   } catch {
-    message = "That file isn't a Family Budget backup.";
+    message = "That file isn't a DCHome Hub backup.";
   }
   rerender();
 }
@@ -47,7 +47,7 @@ async function readPlan(file) {
     planned = applyPlan(data, plan);
     message = '';
   } catch {
-    message = "That file isn't a Family Budget changes plan.";
+    message = "That file isn't a DCHome Hub changes plan.";
   }
   rerender();
 }

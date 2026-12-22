@@ -322,7 +322,7 @@ async function handle(req) {
     };
 
     if (action === 'test') {
-      const sent = await broadcast({ title: 'Family Budget', body: 'Notifications are working on this device.' });
+      const sent = await broadcast({ title: 'DCHome Hub', body: 'Notifications are working on this device.' });
       return reply({ version: VERSION, sent, devices: devices.length, failed });
     }
     if (action !== 'tick') throw new Error('Unknown action.');

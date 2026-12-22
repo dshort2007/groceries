@@ -8,19 +8,45 @@ import { renderBudget } from './views/budget.js';
 import { renderTransactions } from './views/transactions.js';
 import { renderBills } from './views/bills.js';
 import { renderDebts } from './views/debts.js';
-import { GROCERY_ID } from './views/groceries.js';
-import { renderMore, moreSections, currentSection, openSection } from './views/more.js';
+import { GROCERY_ID, renderGroceries } from './views/groceries.js';
+import { renderMeals } from './views/meals.js';
+import { renderTasks } from './views/tasks.js';
+import { renderCalendar } from './views/calendar.js';
+import { renderDocs } from './views/docs.js';
+import { renderAsk } from './views/ask.js';
+import { renderPasswords } from './views/passwords.js';
+import { renderSideJob, sideJobSettings } from './views/sidejob.js';
+import { renderReports, recordSnapshot } from './views/reports.js';
+import { renderBackup } from './views/backup.js';
+import { renderAlerts } from './views/alerts.js';
 import { refreshBank, syncBank, resumeBankLink } from './views/bank.js';
-import { recordSnapshot } from './views/reports.js';
 
-const TABS = [
-  ['overview', 'Overview', renderOverview],
-  ['budget', 'Budget', renderBudget],
-  ['tx', 'Transactions', renderTransactions],
-  ['bills', 'Bills', renderBills],
-  ['debts', 'Debts', renderDebts],
-  ['more', 'More', renderMore],
+// Every page in the app: [id, name, what draws it, group].
+// A page with a group shares one tab on a phone ("Money" or "More") and
+// is picked from a row of buttons at the top of the page. On a wide
+// screen there's room for all of them in the sidebar.
+const PAGES = [
+  ['overview', () => 'Home', renderOverview],
+  ['budget', () => 'Budget', renderBudget, 'money'],
+  ['tx', () => 'Transactions', renderTransactions, 'money'],
+  ['bills', () => 'Bills', renderBills, 'money'],
+  ['debts', () => 'Debts', renderDebts, 'money'],
+  ['groceries', () => 'Groceries', renderGroceries],
+  ['meals', () => 'Meals', renderMeals],
+  ['tasks', () => 'To do', renderTasks],
+  ['ask', () => 'Ask', renderAsk],
+  ['calendar', () => 'Calendar', renderCalendar, 'more'],
+  ['docs', () => 'Documents', renderDocs, 'more'],
+  ['passwords', () => 'Passwords', renderPasswords, 'more'],
+  ['reports', () => 'Reports', renderReports, 'more'],
+  ['sidejob', () => sideJobSettings().name, renderSideJob, 'more'],
+  ['alerts', () => 'Alerts', renderAlerts, 'more'],
+  ['backup', () => 'Backup', renderBackup, 'more'],
 ];
+const GROUPS = { money: 'Money', more: 'More' };
+const page = (id) => PAGES.find((p) => p[0] === id) || PAGES[0];
+// The page each group last showed, so its tab goes back to it.
+const lastIn = { money: 'budget', more: 'calendar' };
 
 const main = document.getElementById('main');
 const nav = document.querySelector('nav');
@@ -39,7 +65,7 @@ function render() {
   const key = document.activeElement?.dataset?.key;
   let content;
   try {
-    content = TABS.find(([id]) => id === view)[2]().filter(Boolean);
+    content = [groupTabs(), ...page(view)[2]()].filter(Boolean);
   } catch (err) {
     // A bug in one tab should say so, not leave the old tab on screen.
     console.error(err);
@@ -52,25 +78,44 @@ function render() {
   if (again && again.tagName !== 'SELECT') again.focus();
 }
 
+// On a phone, the row of buttons that picks a page within Money or More.
+function groupTabs() {
+  const group = page(view)[3];
+  if (!group) return null;
+  return h(
+    'div',
+    { class: 'subtabs sections' },
+    PAGES.filter((p) => p[3] === group).map(([id, label]) => h('button', { class: id === view ? 'on' : null, onclick: () => goTo(id) }, label()))
+  );
+}
+
 function goTo(next) {
-  view = next;
+  view = page(next)[0];
+  const group = page(view)[3];
+  if (group) lastIn[group] = view;
   render();
   window.scrollTo(0, 0);
   document.getElementById('scroll').scrollTop = 0; // on a phone the page scrolls inside this
 }
 
-// The navigation. On a phone it's the six tabs along the bottom. On a wide
-// screen (an iPad on its side, a computer) it's a sidebar with room for
-// everything, so each section under More is listed too and the More tab
-// itself is hidden. Which set shows is decided in styles.css.
+// The navigation. On a phone it's seven tabs along the bottom, with the
+// money pages sharing one tab and the occasional ones under More. On a
+// wide screen (an iPad on its side, a computer) it's a sidebar with every
+// page listed. Both sets are drawn; styles.css decides which one shows.
 function drawNav() {
-  const tabs = TABS.map(([id, label]) =>
-    h('button', { class: id === 'more' ? 'narrow-only' : null, data: { view: id }, 'aria-current': id === view ? 'page' : 'false', onclick: () => goTo(id) }, icon(id), h('span', {}, label))
-  );
-  const sections = moreSections().map(([id, label]) =>
-    h('button', { class: 'wide-only', data: { view: 'more', section: id }, 'aria-current': view === 'more' && currentSection() === id ? 'page' : 'false', onclick: () => { openSection(id); goTo('more'); } }, icon(id), h('span', {}, label))
-  );
-  nav.replaceChildren(...tabs, ...sections);
+  const button = (cls, id, label, current) =>
+    h('button', { class: cls, data: { view: id }, 'aria-current': current ? 'page' : 'false', onclick: () => goTo(GROUPS[id] ? lastIn[id] : id) }, icon(id), h('span', {}, label));
+  const group = page(view)[3];
+  const buttons = [];
+  const seen = new Set();
+  for (const [id, label, , g] of PAGES) {
+    if (g && !seen.has(g)) {
+      seen.add(g);
+      buttons.push(button('narrow-only', g, GROUPS[g], group === g));
+    }
+    buttons.push(button(g ? 'wide-only' : null, id, label(), id === view));
+  }
+  nav.replaceChildren(...buttons);
 }
 drawNav();
 setRenderer(render, goTo);
