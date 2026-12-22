@@ -120,7 +120,9 @@ export function parseCalendar(text) {
     }
     if (line.name === 'END') {
       if (line.value.trim().toUpperCase() === 'VEVENT') {
-        if (ev?.start && !ev.cancelled) events.push(finish(ev));
+        // A cancelled event is dropped, unless it is one cancelled date of a
+        // repeating event: that is kept so it can take the regular one's place.
+        if (ev?.start && (!ev.cancelled || ev.moved)) events.push(finish(ev));
         ev = null;
       } else if (ev && depth > 0) depth--;
       continue;
@@ -153,7 +155,7 @@ function finish(ev) {
   } else {
     length = ev.end ? Math.max(0, instant(ev.end, ev.endZone || ev.zone) - instant(ev.start, ev.zone)) : Math.max(0, ev.duration || 0);
   }
-  return { uid: ev.uid || '', title: ev.title || '(No title)', location: ev.location || '', start: ev.start, zone: ev.start.utc ? 'UTC' : ev.zone, allDay, length, rule: ev.rule || null, skip: ev.skip, moved: ev.moved || null };
+  return { cancelled: !!ev.cancelled, uid: ev.uid || '', title: ev.title || '(No title)', location: ev.location || '', start: ev.start, zone: ev.start.utc ? 'UTC' : ev.zone, allDay, length, rule: ev.rule || null, skip: ev.skip, moved: ev.moved || null };
 }
 
 const DAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
@@ -196,7 +198,12 @@ function* repeatDates(ev, untilDay) {
   const startDay = dayNumber(start);
   const freq = rule.FREQ.toUpperCase();
   if (freq === 'DAILY') {
-    for (let n = startDay; n <= untilDay; n += every) yield fromDayNumber(n);
+    // "Every weekday" is often written as daily, limited to certain days.
+    const only = rule.BYDAY ? rule.BYDAY.split(',').map((x) => DAYS.indexOf(x.trim().toUpperCase().slice(-2))) : null;
+    for (let n = startDay; n <= untilDay; n += every) {
+      const date = fromDayNumber(n);
+      if (!only || only.includes(weekdayOf(date.y, date.m, date.d))) yield date;
+    }
   } else if (freq === 'WEEKLY') {
     const wanted = rule.BYDAY ? rule.BYDAY.split(',').map((x) => DAYS.indexOf(x.trim().toUpperCase().slice(-2))).filter((x) => x >= 0) : [weekdayOf(start.y, start.m, start.d)];
     const weekStarts = Math.max(0, DAYS.indexOf((rule.WKST || 'MO').toUpperCase()));
@@ -263,6 +270,7 @@ export function eventsBetween(events, from, to) {
   };
 
   for (const ev of events) {
+    if (ev.cancelled) continue;
     if (!ev.rule) {
       add(ev, { y: ev.start.y, m: ev.start.m, d: ev.start.d });
       continue;
@@ -272,11 +280,14 @@ export function eventsBetween(events, from, to) {
     const untilStamp = ev.rule.UNTIL ? parseStamp(ev.rule.UNTIL) : null;
     const until = untilStamp ? (untilStamp.allDay ? null : instant(untilStamp, ev.zone)) : null;
     const untilDay = untilStamp?.allDay ? dayNumber(untilStamp) : Infinity;
+    const months = ev.rule.BYMONTH && ev.rule.FREQ.toUpperCase() !== 'YEARLY' ? ev.rule.BYMONTH.split(',').map(Number) : null;
     // A day's slack either side covers time zones and long all-day events.
     for (const on of repeatDates(ev, toDay + 1)) {
       if (left-- <= 0) break;
       const n = dayNumber(on);
       if (n > untilDay) break;
+      // "Only in these months", on a daily, weekly or monthly repeat.
+      if (months && !months.includes(on.m)) continue;
       const stamp = { ...ev.start, ...on };
       if (until && instant(stamp, ev.zone) > until) break;
       if (n + (ev.allDay ? ev.length : 1) < fromDay) continue;

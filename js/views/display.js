@@ -16,6 +16,7 @@ const DAYS_AHEAD = 4; // calendar days shown, counting today
 const SLOT_ORDER = { breakfast: 0, lunch: 1, dinner: 2 };
 
 let adding = '';
+let typedAt = 0; // when a key was last pressed in the grocery box
 
 const dayName = (date, now) => (date === now ? 'Today' : date === addDays(now, 1) ? 'Tomorrow' : new Date(date + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }));
 const shortDay = (date) => new Date(date + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
@@ -41,7 +42,7 @@ function calendarCard(now) {
             { class: 'cal-event' },
             h('span', { class: 'cal-dot', style: `background:${e.source.color || '#1f7a5a'}`, 'aria-hidden': 'true' }),
             h('span', { class: 'cal-time' }, e.allDay ? 'All day' : timeOf(e.start)),
-            h('span', {}, e.title, (e.source.who || e.location) && h('span', { class: 'muted small' }, ' · ' + [e.source.who, e.location].filter(Boolean).join(' · ')))
+            h('span', {}, e.title, h('span', { class: 'muted small' }, ' · ' + [e.source.who || e.source.name, e.location].filter(Boolean).join(' · ')))
           )
         )
       );
@@ -103,7 +104,7 @@ function groceryCard() {
     h(
       'form',
       { class: 'board-add', onsubmit: (e) => { e.preventDefault(); add(); } },
-      h('input', { type: 'text', value: adding, placeholder: 'Add something', 'aria-label': 'Add to the grocery list', data: { key: 'board-add' }, oninput: (e) => (adding = e.target.value) }),
+      h('input', { type: 'text', value: adding, placeholder: 'Add something', 'aria-label': 'Add to the grocery list', data: { key: 'board-add' }, oninput: (e) => { adding = e.target.value; typedAt = Date.now(); } }),
       h('button', { type: 'submit' }, 'Add')
     ),
     toGet.length === 0 && h('div', { class: 'muted' }, 'Nothing on the list.'),
@@ -139,10 +140,13 @@ export function renderDisplay() {
 
 // Keep the clock and "what's next" current, and ask the screen to stay on.
 export function startDisplay() {
-  setInterval(() => {
-    // Not while someone is typing a grocery item.
-    if (document.activeElement?.tagName !== 'INPUT') rerender();
-  }, 30000);
+  // Redraw every 20 seconds, and straight away whenever the screen comes
+  // back, so the clock and the day never sit stale. Only hold off for a
+  // few seconds after a key press, so typing isn't interrupted.
+  const tick = () => { if (Date.now() - typedAt > 8000) rerender(); };
+  setInterval(tick, 20000);
+  for (const event of ['focus', 'pageshow', 'online']) window.addEventListener(event, tick);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
   const stayAwake = () => navigator.wakeLock?.request('screen').catch(() => {});
   stayAwake();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) stayAwake(); });
