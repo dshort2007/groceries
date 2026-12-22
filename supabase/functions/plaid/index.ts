@@ -14,7 +14,7 @@
 
 // Bump this whenever the function changes, so the app can tell when the
 // copy running on Supabase is out of date.
-export const VERSION = 9;
+export const VERSION = 10;
 
 const HOSTS = {
   sandbox: 'https://sandbox.plaid.com',
@@ -54,6 +54,10 @@ export function isOwnTransfer(t) {
   if (OWN_TRANSFERS.has(label)) return true;
   return label === 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT' && t.amount < 0; // Plaid: negative is money in
 }
+
+// The bank's own label for what a transaction is (a utility, a loan
+// payment...), kept so the app can spot a likely bill on its first charge.
+const category = (t) => (t.personal_finance_category?.detailed ? { category: t.personal_finance_category.detailed } : {});
 
 // Entries that are the bank's own bookkeeping and move no money. A secured
 // card (Chime Credit Builder) holds your money in a deposit and takes each
@@ -186,7 +190,7 @@ export async function syncItem(item, plaid, store, now = Date.now()) {
       claimed.add(twin.id);
       changes.push({
         ...twin,
-        data: { ...twin.data, plaidId: t.transaction_id, plaidAccountId: t.account_id, accountId: twin.data.accountId || accountId, ...(t.pending ? { pending: true } : {}) },
+        data: { ...twin.data, plaidId: t.transaction_id, plaidAccountId: t.account_id, accountId: twin.data.accountId || accountId, ...category(t), ...(t.pending ? { pending: true } : {}) },
       });
       counts.matched++;
       continue;
@@ -209,6 +213,7 @@ export async function syncItem(item, plaid, store, now = Date.now()) {
         plaidAccountId: t.account_id,
         plaidId: t.transaction_id,
         created: now + counts.added,
+        ...category(t),
         ...(t.pending ? { pending: true } : {}),
       },
     });

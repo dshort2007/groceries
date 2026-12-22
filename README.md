@@ -28,7 +28,9 @@ transactions, a debt payoff planner, and a grocery price planner.
   view lines bills up against paydays and shows what each paycheck has left. Bills whose
   amount changes (utilities) take this month's amount right on the row and
   estimate the next one from recent payments. When a matching payment shows
-  up among your transactions, the bill offers to mark itself paid.
+  up among your transactions, the bill offers to mark itself paid. Payments that
+  look like bills you haven't set up are offered with one tap to add them:
+  regular ones, and a first charge from a utility, landlord, lender or insurer.
 - **Debts**: total owed and the estimated debt-free date, a choice between
   paying smallest-balance-first (snowball) and highest-rate-first
   (avalanche), and the debts listed in the order that plan pays them off.

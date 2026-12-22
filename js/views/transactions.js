@@ -5,6 +5,7 @@ import { h, money, num, numberField, rerender } from '../ui.js';
 import { today, readBankCsv, payeeKey, accountBalances, pickEnvelope, rememberChoice } from '../money.js';
 import { envelopeSelect, accountSelect, accounts, envelopeName } from './shared.js';
 import { renderBank } from './bank.js';
+import { renderBillSuggestions } from './bills.js';
 import * as db from '../db.js';
 
 let limit = 100;
@@ -625,5 +626,6 @@ export function renderTransactions() {
     body
   );
 
-  return [summary, addOpen && renderAddForm(), list, renderAccounts(all), renderBank(), renderImport()];
+  // A new charge that looks like a bill is offered right here, where it turns up.
+  return [summary, addOpen && renderAddForm(), renderBillSuggestions(), list, renderAccounts(all), renderBank(), renderImport()];
 }

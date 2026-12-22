@@ -599,6 +599,18 @@ const RHYTHMS = [
   { min: 355, max: 375, repeat: { every: 12 }, label: 'every year' },
 ];
 
+// A single payment can be enough when it's plainly the kind of thing that
+// comes every month: the bank labelled it a utility, rent, a loan,
+// insurance or a gym, or the name says as much. These are offered as
+// monthly bills after the first charge, without waiting for a second.
+const BILL_NAMES = /\b(electric|energy|power|utilit\w*|water|sewer|internet|broadband|wireless|insurance|mortgage|loan|netflix|hulu|spotify|disney|youtube|icloud|verizon|t-mobile|xfinity|comcast|spectrum|geico|state farm|progressive|allstate)\b|at&t/i;
+export function looksLikeBill(t) {
+  const label = t.category || '';
+  if (label === 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT') return false; // paying a card isn't a new bill
+  if (label.startsWith('RENT_AND_UTILITIES_') || label.startsWith('LOAN_PAYMENTS_') || label === 'GENERAL_SERVICES_INSURANCE' || label === 'PERSONAL_CARE_GYMS_AND_FITNESS_CENTERS') return true;
+  return BILL_NAMES.test(t.payee || '');
+}
+
 export function suggestBills(transactions, bills, dismissed, now) {
   const taken = new Set([...bills.flatMap((b) => [payeeKey(b.payTo), payeeKey(b.name)]), ...(dismissed || [])].filter(Boolean));
   const paidByBill = new Set(bills.map((b) => b.lastTxId).filter(Boolean));
@@ -615,14 +627,22 @@ export function suggestBills(transactions, bills, dismissed, now) {
     // Already a bill if the names line up, even loosely: a bill called
     // "Netflix" covers payments to "NETFLIX.COM".
     const known = [...taken].some((k) => (key + ' ').startsWith(k + ' ') || (k + ' ').startsWith(key + ' '));
-    if (list.length < 2 || known || list.some((t) => paidByBill.has(t.id))) continue;
+    if (known || list.some((t) => paidByBill.has(t.id))) continue;
     list.sort((a, b) => (a.date < b.date ? -1 : 1));
-    const gaps = list.slice(1).map((t, i) => Math.round((Date.parse(t.date) - Date.parse(list[i].date)) / 86400000));
-    const rhythm = RHYTHMS.find((r) => gaps.every((g) => g >= r.min && g <= r.max));
-    if (!rhythm) continue;
     const amounts = list.map((t) => -t.amount);
-    const steady = Math.max(...amounts) - Math.min(...amounts) <= Math.max(1, Math.min(...amounts) * 0.02);
-    if (!steady && (list.length < 3 || rhythm.repeat.days)) continue;
+    let rhythm;
+    let steady = true;
+    // Paid just once, recently, and it's the kind of thing that's a bill.
+    const first = list.length === 1 && !list[0].pending && list[0].date >= addDays(now, -45) && list[0].date <= now && looksLikeBill(list[0]);
+    if (first) rhythm = { repeat: { every: 1 }, label: 'probably every month' };
+    else {
+      if (list.length < 2) continue;
+      const gaps = list.slice(1).map((t, i) => Math.round((Date.parse(t.date) - Date.parse(list[i].date)) / 86400000));
+      rhythm = RHYTHMS.find((r) => gaps.every((g) => g >= r.min && g <= r.max));
+      if (!rhythm) continue;
+      steady = Math.max(...amounts) - Math.min(...amounts) <= Math.max(1, Math.min(...amounts) * 0.02);
+      if (!steady && (list.length < 3 || rhythm.repeat.days)) continue;
+    }
 
     const last = list.at(-1);
     // A bill paid from an envelope already used by another bill is probably
@@ -630,7 +650,7 @@ export function suggestBills(transactions, bills, dismissed, now) {
     const envelopeId = last.envelopeId && last.envelopeId !== 'split' ? last.envelopeId : '';
     if (envelopeId && bills.some((b) => b.envelopeId === envelopeId)) continue;
     const bill = { nextDue: last.date, day: Number(last.date.slice(8)), days: 0, every: 1, ...rhythm.repeat };
-    while (bill.nextDue < now) bill.nextDue = dueAfter(bill);
+    while (bill.nextDue < now || (first && bill.nextDue === last.date)) bill.nextDue = dueAfter(bill);
     out.push({
       key,
       name: last.payee,
@@ -638,6 +658,7 @@ export function suggestBills(transactions, bills, dismissed, now) {
       variable: !steady,
       label: rhythm.label,
       count: list.length,
+      first,
       lastPaid: last.date,
       envelopeId,
       accountId: last.accountId || '',
@@ -928,7 +949,11 @@ export function applyPlan(data, plan) {
 // next payday come first, then everyday spending, then bills further off
 // (soonest first), then goals; anything unmet is reported as `short`.
 // Returns null until a payday has come around.
-export function fundingPlan({ envelopes, bills, paychecks, have, pool, now }) {
+// `assignments` and `periodStart` (the first day of the budget week or
+// month a date falls in) let it see what has already been put into an
+// everyday envelope since this payday, so money assigned by hand isn't
+// asked for a second time.
+export function fundingPlan({ envelopes, bills, paychecks, have, pool, now, assignments = [], periodStart = (date) => date }) {
   const horizon = addDays(now, 366);
   const byDate = new Map();
   for (const p of paychecks) {
@@ -954,11 +979,20 @@ export function fundingPlan({ envelopes, bills, paychecks, have, pool, now }) {
   const yearEnd = addDays(current.date, 363);
   const monthlyPay = paydays.filter((p) => p.date >= current.date && p.date <= yearEnd).reduce((sum, p) => sum + p.amount, 0) / 12;
 
+  // Everyday envelopes are judged over the budget week or month this
+  // payday fell in: the pay that has arrived in it so far, against what
+  // has been assigned in it so far.
+  const since = periodStart(current.date);
+  const paidSince = paydays.filter((p) => p.date >= since && p.date <= now).reduce((sum, p) => sum + p.amount, 0);
+  const assignedSince = new Map();
+  for (const a of assignments) if (a.week >= since) assignedSince.set(a.envelopeId, (assignedSince.get(a.envelopeId) || 0) + (Number(a.amount) || 0));
+
   const lines = [];
   for (const e of envelopes) {
     if (e.archived) continue;
     const held = Number(have.get(e.id)) || 0;
-    const line = { envelopeId: e.id, name: e.name, need: 0, urgent: 0, held: round2(Math.max(0, held)) };
+    // An overspent envelope has to be made whole as well as funded.
+    const line = { envelopeId: e.id, name: e.name, need: 0, urgent: 0, held: round2(Math.max(0, held)), overspent: round2(Math.max(0, -held)) };
     const due = [];
     for (const b of bills) {
       const amount = Number(b.amount) || 0;
@@ -980,10 +1014,11 @@ export function fundingPlan({ envelopes, bills, paychecks, have, pool, now }) {
         }
       });
       line.urgent = Math.min(line.need, Math.max(0, soon - held));
+      line.dueSoon = soon > 0; // an overspent envelope is urgent too, but nothing's due
     } else {
       const plan = Number(e.plan) || 0;
       if (plan > 0 && monthlyPay > 0) {
-        const ask = Math.min((plan * current.amount) / monthlyPay, plan - held);
+        const ask = Math.min((plan * paidSince) / monthlyPay - (assignedSince.get(e.id) || 0), plan - held);
         if (ask > 0.004) Object.assign(line, { need: ask, kind: 'spending', total: plan });
       }
       const goal = Number(e.goalAmount) || 0;

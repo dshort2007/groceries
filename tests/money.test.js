@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { weekStart, addDays, addMonths, budgetFor, payoffPlan, readBankCsv, parseCsv, payeeKey, parts, accountBalances, dueAfter, debtStatus, monthlyTargets, billEstimate, findPayment, splitJob, billMonthly, occurrences, paycheckPlan, goalStatus, monthsEnding, monthlyReport, periodOf, suggestBills, priceChanges, netWorth, expectedIncome, untilPayday, neededLater, firstShortfall, pickEnvelope, rememberChoice, mergeEnvelope, applyPlan, fundingPlan } from '../js/money.js';
+import { weekStart, addDays, addMonths, budgetFor, payoffPlan, readBankCsv, parseCsv, payeeKey, parts, accountBalances, dueAfter, debtStatus, monthlyTargets, billEstimate, findPayment, splitJob, billMonthly, occurrences, paycheckPlan, goalStatus, monthsEnding, monthlyReport, periodOf, suggestBills, priceChanges, netWorth, expectedIncome, untilPayday, neededLater, firstShortfall, pickEnvelope, rememberChoice, mergeEnvelope, applyPlan, fundingPlan, looksLikeBill } from '../js/money.js';
 
 test('weeks start on Friday', () => {
   assert.equal(weekStart('2026-11-27'), '2026-11-27'); // a Friday
@@ -720,4 +720,41 @@ test('funding plan: overdue bills, two earners, and no payday yet', () => {
   assert.equal(line('ins').amount, 100);
   assert.equal(fundingPlan({ envelopes, bills, paychecks: [{ name: 'A', amount: 1000, nextDate: '2027-02-01', every: 1, starts: '2027-02-01' }], have: new Map(), pool: 0, now: '2026-12-25' }), null);
   assert.equal(fundingPlan({ envelopes, bills, paychecks: [], have: new Map(), pool: 500, now: '2026-12-25' }), null);
+});
+
+test('a first charge that is plainly a bill is suggested straight away', () => {
+  const tx = (id, date, payee, amount, extra = {}) => ({ id, date, payee, amount, envelopeId: '', ...extra });
+  const txs = [
+    tx('a', '2026-11-20', 'DUKE ENERGY', -131.4, { plaidId: 'p1' }), // the name gives it away
+    tx('b', '2026-11-22', 'ACME PROPERTY', -1500, { category: 'RENT_AND_UTILITIES_RENT' }), // the bank's label does
+    tx('c', '2026-11-23', 'KROGER #432', -84), // shopping
+    tx('d', '2026-09-01', 'STATE FARM', -210), // too long ago to go on
+    tx('e', '2026-11-24', 'CHASE CARD', -300, { category: 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT' }),
+    tx('f', '2026-11-25', 'GEICO', -98, { pending: true }), // not final yet
+  ];
+  const found = suggestBills(txs, [], [], '2026-11-28');
+  assert.deepEqual(found.map((f) => [f.name, f.amount, f.nextDue, f.first, f.label]), [
+    ['ACME PROPERTY', 1500, '2026-12-22', true, 'probably every month'],
+    ['DUKE ENERGY', 131.4, '2026-12-20', true, 'probably every month'],
+  ]);
+  assert.equal(found[1].fromBank, true);
+  // Turned down, or already a bill: not offered.
+  assert.equal(suggestBills(txs, [{ name: 'Duke Energy', nextDue: '2026-12-20' }], ['ACME PROPERTY'], '2026-11-28').length, 0);
+  assert.equal(looksLikeBill({ payee: 'Exxonmobil' }), false);
+  assert.equal(looksLikeBill({ payee: 'AT&T Wireless' }), true);
+});
+
+test('funding plan: money already assigned by hand this payday is not asked for twice', () => {
+  const paychecks = [{ name: 'Church', amount: 1000, nextDate: '2026-12-25', days: 14 }];
+  const envelopes = [{ id: 'groc', name: 'Groceries', plan: 650 }, { id: 'loan', name: 'Loan' }];
+  const bills = [{ id: 'l', name: 'Loan', envelopeId: 'loan', amount: 100, nextDue: '2026-12-30', every: 1 }];
+  const args = { envelopes, bills, paychecks, pool: 1000, now: '2026-12-27', periodStart: (date) => weekStart(date) };
+  // $250 of the $300 share was assigned on payday and has since been spent.
+  const plan = fundingPlan({ ...args, have: new Map([['groc', 20]]), assignments: [{ week: '2026-12-25', envelopeId: 'groc', amount: 250 }, { week: '2026-12-18', envelopeId: 'groc', amount: 300 }] });
+  assert.equal(plan.lines.find((l) => l.envelopeId === 'groc').amount, 50);
+  // An overspent bill envelope is made whole as well as funded.
+  const behind = fundingPlan({ ...args, have: new Map([['loan', -40]]), assignments: [] });
+  const loan = behind.lines.find((l) => l.envelopeId === 'loan');
+  assert.equal(loan.amount, 140);
+  assert.equal(loan.overspent, 40);
 });
