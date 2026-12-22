@@ -835,3 +835,9 @@ button.cal-title:focus-visible { outline: 2px solid var(--accent); outline-offse
 @media (min-width: 1100px) { .home-today { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .today-card .list-head { flex-wrap: nowrap; }
 .today-card .list-head .link { white-space: nowrap; }
+
+/* ---------- Allowance, and a kid's login ---------- */
+.allowance-person { align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.allowance-person:first-of-type { border-top: none; }
+.allowance-person > span:last-child { text-align: right; }
+body.kid main > .today-card { margin-bottom: 12px; }

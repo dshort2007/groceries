@@ -9,6 +9,7 @@ import { budgetPeriod } from './shared.js';
 import { when, span, SETTINGS_ID, debtStrategy, planPayment } from './debts.js';
 import { docsExpiring } from './docs.js';
 import { renderToday } from './today.js';
+import { pendingEarns } from './allowance.js';
 import * as db from '../db.js';
 
 let showAll = false; // every loose end, not just the pressing ones
@@ -152,6 +153,9 @@ function looseEnds(d) {
   for (const c of priceChanges(d.txs, d.now).slice(0, 3)) add('bills', `${c.name} went ${c.change > 0 ? 'up' : 'down'} from ${money(c.was)} to ${money(c.now)}.`, 'info');
   const noAmount = d.bills.filter((b) => !(Number(b.amount) > 0));
   if (noAmount.length) add('bills', `No amount entered for ${noAmount.map((b) => b.name).join(', ')}.`, 'info');
+
+  const waiting = pendingEarns();
+  if (waiting.length) add('allowance', `${plural(waiting.length, 'chore')} ticked off and waiting for you to approve: ${[...new Set(waiting.map((e) => e.who))].join(', ')}.`);
 
   // Documents with an expiry date that has passed or is coming up.
   const expiring = docsExpiring();

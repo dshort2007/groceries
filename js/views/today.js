@@ -2,9 +2,10 @@
 // doing and what's on the grocery list. It's the top of the Home page, and
 // has nothing about money in it, so every login can be shown it.
 
-import { h, goTo, rerender } from '../ui.js';
+import { h, goTo, money, rerender } from '../ui.js';
 import { today, addDays } from '../money.js';
-import { completeTask } from '../tasks.js';
+import { tickTask } from './allowance.js';
+import { session } from '../session.js';
 import { eventsBetweenDates, keepCalendarFresh, eventTime } from './calendar.js';
 import { dinnerOn } from './meals.js';
 import * as db from '../db.js';
@@ -19,7 +20,8 @@ function card(title, tab, count, ...body) {
   return h(
     'section',
     { class: 'card today-card' },
-    h('div', { class: 'list-head' }, h('h2', {}, title), h('button', { class: 'link', 'aria-label': `Open ${title}`, onclick: () => goTo(tab) }, count || 'Open')),
+    // A kid's login has no Meals or Groceries page to open.
+    h('div', { class: 'list-head' }, h('h2', {}, title), (session.role === 'member' || ['tasks', 'calendar'].includes(tab)) && h('button', { class: 'link', 'aria-label': `Open ${title}`, onclick: () => goTo(tab) }, count || 'Open')),
     ...body
   );
 }
@@ -30,7 +32,7 @@ function quickAdd(now) {
     const text = adding.trim();
     if (!text) return;
     if (kind === 'gitem') db.put('gitem', { name: text, sort: Date.now(), prices: {} });
-    else db.put('task', { title: text, due: now, sort: Date.now() });
+    else db.put('task', { title: text, due: now, who: session.role === 'kid' ? session.name : '', sort: Date.now() });
     adding = '';
     rerender();
   };
@@ -87,8 +89,8 @@ function todoCard(now, who) {
       h(
         'label',
         { class: 'board-tick' },
-        h('input', { type: 'checkbox', 'aria-label': `Done: ${t.title}`, onchange: () => { db.put('task', completeTask(t, now)); rerender(); } }),
-        h('span', {}, t.title, t.due < now && h('span', { class: 'badge' }, 'Overdue'), t.who && h('div', { class: 'muted small' }, t.who))
+        h('input', { type: 'checkbox', 'aria-label': `Done: ${t.title}`, onchange: () => { tickTask(t, now); rerender(); } }),
+        h('span', {}, t.title, t.due < now && h('span', { class: 'badge' }, 'Overdue'), (t.who || Number(t.pay) > 0) && h('div', { class: 'muted small' }, [t.who, Number(t.pay) > 0 && `pays ${money(t.pay)}`].filter(Boolean).join(' · ')))
       )
     ),
     tasks.length > SHOWN && h('div', { class: 'muted small' }, `and ${tasks.length - SHOWN} more`)

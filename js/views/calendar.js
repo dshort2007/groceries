@@ -173,8 +173,8 @@ function why(e) {
     { class: 'cal-why' },
     h('div', { class: 'muted small' }, 'How this event is written in the calendar. If it shouldn\'t be here, copy this and send it along.'),
     h('pre', {}, text),
-    h('button', { class: 'link', onclick: () => hide(e) }, 'Hide from the hub'),
-    ' · ',
+    !displayOnly && h('button', { class: 'link', onclick: () => hide(e) }, 'Hide from the hub'),
+    !displayOnly && ' · ',
     h('button', { class: 'link', onclick: (ev) => { navigator.clipboard?.writeText(text); ev.target.textContent = 'Copied'; } }, 'Copy')
   );
 }
@@ -277,7 +277,7 @@ export function renderCalendar() {
   );
 
   const status =
-    list.length > 0 &&
+    (list.length > 0 || displayOnly) &&
     h(
       'p',
       { class: 'muted small cal-status' },
@@ -291,7 +291,8 @@ export function renderCalendar() {
     h('div', { class: 'card' }, days.map((date) => renderDay(date, events.filter((e) => e.date === date), hub.filter((e) => e.date === date), now))),
     outOfRange && h('p', { class: 'muted small' }, `Calendar events are kept from a month back to about six months ahead; outside that only the hub's own dates show.`),
     status,
-    renderFeeds(list, cache.errors || {}),
+    // Connecting calendars is for the parents' logins.
+    !displayOnly && renderFeeds(list, cache.errors || {}),
     h('p', { class: 'muted small' }, "This page only reads the calendars. Add or change events where you always have, in Apple Calendar, Outlook or Google, and they show up here within a few minutes."),
   ];
 }
