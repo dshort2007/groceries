@@ -13,16 +13,21 @@ let section = 'groceries';
 // Lets another page open More on a particular section.
 export const openSection = (id) => { section = id; };
 
+// Everything under More. On a wide screen each of these also gets its own
+// place in the sidebar (see app.js), so it's one click away.
+export const moreSections = () => [
+  ['groceries', 'Groceries', renderGroceries],
+  ['meals', 'Meals', renderMeals],
+  ['tasks', 'To do', renderTasks],
+  ['reports', 'Reports', renderReports],
+  ['sidejob', sideJobSettings().name, renderSideJob],
+  ['alerts', 'Alerts', renderAlerts],
+  ['backup', 'Backup', renderBackup],
+];
+export const currentSection = () => section;
+
 export function renderMore() {
-  const sections = [
-    ['groceries', 'Groceries', renderGroceries],
-    ['meals', 'Meals', renderMeals],
-    ['tasks', 'To do', renderTasks],
-    ['reports', 'Reports', renderReports],
-    ['sidejob', sideJobSettings().name, renderSideJob],
-    ['alerts', 'Alerts', renderAlerts],
-    ['backup', 'Backup', renderBackup],
-  ];
+  const sections = moreSections();
   return [
     h(
       'div',
