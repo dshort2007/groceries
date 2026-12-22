@@ -702,3 +702,12 @@ details.day > summary + .tx { border-top: none; margin-top: 0; padding-top: 4px;
 .meal-day.tonight > .tx-line strong { color: var(--accent); }
 .meal-day .meal-name { flex: 2; }
 .meal-buy { padding: 5px 0; }
+
+/* ---------- To do ---------- */
+.task { padding: 8px 0; display: grid; gap: 8px; }
+.task + .task { border-top: 1px solid var(--line); }
+.task-tick { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; cursor: pointer; }
+.task-tick input { flex: none; width: 22px; height: 22px; margin-top: 1px; accent-color: var(--accent); }
+.task.got .task-title { text-decoration: line-through; color: var(--muted); }
+.task-filter { align-items: center; margin: 0 2px 10px; }
+.account-form + .fields, .account-form + .link { margin-top: 10px; }
