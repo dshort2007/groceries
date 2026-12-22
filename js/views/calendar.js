@@ -99,6 +99,9 @@ function hubEvents(from, to) {
   return out;
 }
 
+// Calendar events between two dates, for the assistant.
+export const eventsBetweenDates = (from, to) => calendarEvents(from, to);
+
 // Today's calendar events, for the Home page.
 export function eventsToday() {
   keepFresh();

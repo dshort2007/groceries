@@ -50,6 +50,9 @@ transactions, a debt payoff planner, and a grocery price planner.
   round every week, and upkeep like the air filter or an oil change, each
   with an optional person, date and list. Ticking off something that
   repeats moves it to its next date. What's due today shows on the Home page.
+- **More > Ask**: put a question to an AI assistant about your own numbers
+  ("can we afford new tires this month?"). It reads a summary of where
+  things stand and answers in plain words. It can't change anything.
 - **More > Calendar**: everyone's calendars on one page, a week at a time,
   with the hub's own dates (bills, paydays, to-dos, dinner) alongside. It
   reads Apple, Outlook and Google calendars; events are still added in
@@ -146,6 +149,29 @@ family's logins can open. Supabase's free plan includes 1 GB of file storage.
 2. In the app: **More > Documents**, and add a photo, scan or PDF.
 
 The Backup file lists the documents but doesn't contain the files.
+
+## Assistant (optional)
+
+The Ask page sends your question, with a summary of the family's data, to
+Anthropic's Claude and shows the answer. Two things to know first:
+
+- **It costs money per question**, billed to your own Anthropic account:
+  typically a few cents each. Set a monthly spend limit in the Anthropic
+  Console so it can never surprise you.
+- **The summary leaves Supabase**: account balances, envelopes, bills,
+  debts, the last 60 days of transactions, to-dos, meals, calendar events
+  and document names go to Anthropic to be answered. Files and calendar
+  links are never sent. The Ask page shows exactly what's sent, and
+  `js/assistant.js` is where it's decided. Anthropic keeps API requests
+  for a limited time (about 30 days); its privacy terms say how they're used.
+
+1. Create an account at console.anthropic.com, add a little credit, set a
+   spend limit, and create an API key.
+2. **Supabase > Edge Functions > Secrets**: add `ANTHROPIC_API_KEY`.
+3. **Supabase > Edge Functions**: create a function named `assistant`, paste
+   in `supabase/functions/assistant/index.ts`, turn off "Verify JWT", and
+   deploy.
+4. In the app: **More > Ask**.
 
 ## Prices from a cart screenshot
 

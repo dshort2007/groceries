@@ -13,6 +13,7 @@ import { renderMeals } from './views/meals.js';
 import { renderTasks } from './views/tasks.js';
 import { renderCalendar } from './views/calendar.js';
 import { renderDocs } from './views/docs.js';
+import { renderAsk } from './views/ask.js';
 import { renderSideJob, sideJobSettings } from './views/sidejob.js';
 import { renderReports, recordSnapshot } from './views/reports.js';
 import { renderBackup } from './views/backup.js';
@@ -32,6 +33,7 @@ const PAGES = [
   ['groceries', () => 'Groceries', renderGroceries],
   ['meals', () => 'Meals', renderMeals],
   ['tasks', () => 'To do', renderTasks],
+  ['ask', () => 'Ask', renderAsk, 'more'],
   ['calendar', () => 'Calendar', renderCalendar, 'more'],
   ['docs', () => 'Documents', renderDocs, 'more'],
   ['reports', () => 'Reports', renderReports, 'more'],
