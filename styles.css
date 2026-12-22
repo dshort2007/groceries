@@ -738,3 +738,17 @@ nav .wide-only { display: none; }
   .home-today { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: 12px; align-items: start; }
   main[data-view="overview"] > .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+/* ---------- Calendar ---------- */
+.cal-day { padding: 12px 0; display: grid; gap: 6px; }
+.cal-day:first-child { padding-top: 0; }
+.cal-day + .cal-day { border-top: 1px solid var(--line); }
+.cal-day.today > .tx-line strong { color: var(--accent); }
+.cal-event { display: grid; grid-template-columns: 10px 4.6em minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.cal-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+.cal-time { font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cal-event.hub { color: var(--muted); }
+.cal-status { margin: 0 4px 12px; }
+.cal-feed { padding: 8px 0; border-top: 1px solid var(--line); }
+.cal-help { margin-top: 12px; display: grid; gap: 6px; }
+.cal-help p { margin: 0; }

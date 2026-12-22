@@ -11,6 +11,7 @@ import { renderDebts } from './views/debts.js';
 import { GROCERY_ID, renderGroceries } from './views/groceries.js';
 import { renderMeals } from './views/meals.js';
 import { renderTasks } from './views/tasks.js';
+import { renderCalendar } from './views/calendar.js';
 import { renderSideJob, sideJobSettings } from './views/sidejob.js';
 import { renderReports, recordSnapshot } from './views/reports.js';
 import { renderBackup } from './views/backup.js';
@@ -30,6 +31,7 @@ const PAGES = [
   ['groceries', () => 'Groceries', renderGroceries],
   ['meals', () => 'Meals', renderMeals],
   ['tasks', () => 'To do', renderTasks],
+  ['calendar', () => 'Calendar', renderCalendar, 'more'],
   ['reports', () => 'Reports', renderReports, 'more'],
   ['sidejob', () => sideJobSettings().name, renderSideJob, 'more'],
   ['alerts', () => 'Alerts', renderAlerts, 'more'],
@@ -38,7 +40,7 @@ const PAGES = [
 const GROUPS = { money: 'Money', more: 'More' };
 const page = (id) => PAGES.find((p) => p[0] === id) || PAGES[0];
 // The page each group last showed, so its tab goes back to it.
-const lastIn = { money: 'budget', more: 'reports' };
+const lastIn = { money: 'budget', more: 'calendar' };
 
 const main = document.getElementById('main');
 const nav = document.querySelector('nav');

@@ -7,6 +7,7 @@ import { today, addDays, weekStart, budgetFor, accountBalances, debtStatus, payo
 import { bankSummary } from './bank.js';
 import { budgetPeriod } from './shared.js';
 import { when, span, SETTINGS_ID, debtStrategy, planPayment } from './debts.js';
+import { eventsToday, eventTime } from './calendar.js';
 import { dinnerOn } from './meals.js';
 import { todoToday } from './tasks.js';
 import * as db from '../db.js';
@@ -315,6 +316,18 @@ export function renderOverview() {
       todo.length > 4 && h('div', { class: 'muted small' }, `and ${todo.length - 4} more`)
     );
 
+  // What's on the family's calendars today.
+  const events = eventsToday();
+  const onToday =
+    events.length > 0 &&
+    h(
+      'button',
+      { class: 'card payday', onclick: () => goTo('calendar') },
+      h('div', { class: 'list-head' }, h('span', { class: 'muted small' }, 'On today'), h('span', { class: 'muted small' }, String(events.length))),
+      events.slice(0, 4).map((e) => h('div', { class: 'tx-line' }, h('span', {}, e.title), h('span', { class: 'muted small' }, [eventTime(e), e.source.who].filter(Boolean).join(' · ')))),
+      events.length > 4 && h('div', { class: 'muted small' }, `and ${events.length - 4} more`)
+    );
+
   const hour = new Date().getHours();
   const hero = h(
     'div',
@@ -327,7 +340,7 @@ export function renderOverview() {
   return [
     hero,
     // Today at a glance: side by side when there's room.
-    (tonight || toDo) && h('div', { class: 'home-today' }, tonight, toDo),
+    (onToday || tonight || toDo) && h('div', { class: 'home-today' }, onToday, tonight, toDo),
     h(
       'div',
       { class: 'tiles' },

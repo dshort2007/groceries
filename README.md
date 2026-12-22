@@ -50,6 +50,10 @@ transactions, a debt payoff planner, and a grocery price planner.
   round every week, and upkeep like the air filter or an oil change, each
   with an optional person, date and list. Ticking off something that
   repeats moves it to its next date. What's due today shows on the Home page.
+- **More > Calendar**: everyone's calendars on one page, a week at a time,
+  with the hub's own dates (bills, paydays, to-dos, dinner) alongside. It
+  reads Apple, Outlook and Google calendars; events are still added in
+  those apps. Today's events show on the Home page.
 - **More > Reports**: income against spending by month and by year, where
   the money went compared with usual, the biggest payees, bills that don't
   come every month, and net worth over time.
@@ -108,6 +112,26 @@ Then use **Transactions > Bank connections** in the app.
    `supabase/functions/kroger/index.ts`, turn off "Verify JWT", and deploy.
 4. In the app: **Groceries > Stores**, open your Kroger store, and use
    "Look up prices from Kroger" to pick the location.
+
+## Family calendar (optional)
+
+The Calendar page reads each calendar through the private link its own app
+gives out (an "iCal" or ".ics" link). Anyone holding a link can read that
+calendar, so treat them like passwords. They're stored with the rest of the
+family's data, never in this repository.
+
+1. **Supabase > Edge Functions**: create a function named `calendar`, paste
+   in `supabase/functions/calendar/index.ts`, turn off "Verify JWT", and
+   deploy. It needs no secrets. (It uses the permissions granted by
+   `supabase/setup-plaid.sql`; run that first if you never set up banks.)
+2. Get a link for each calendar:
+   - **Apple**: in the Calendar app, tap the "i" beside the calendar, turn
+     on Public Calendar, then Share Link.
+   - **Outlook (Microsoft 365)**: in Outlook on the web, Settings > Calendar
+     > Shared calendars > Publish a calendar, and copy the ICS link.
+   - **Google**: in Google Calendar on a computer, Settings > the calendar >
+     Integrate calendar, and copy the "Secret address in iCal format".
+3. In the app: **More > Calendar > Connect a calendar**, and paste the link.
 
 ## Prices from a cart screenshot
 
