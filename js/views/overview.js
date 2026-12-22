@@ -2,16 +2,17 @@
 // suggestions. Everything here is worked out from the same data the other
 // tabs show; nothing is stored.
 
-import { h, icon, money, goTo } from '../ui.js';
+import { h, icon, money, goTo, rerender } from '../ui.js';
 import { today, addDays, weekStart, budgetFor, accountBalances, debtStatus, payoffPlan, parts, monthlyTargets, billMonthly, goalStatus, suggestBills, priceChanges, expectedIncome, untilPayday, neededLater, firstShortfall } from '../money.js';
 import { bankSummary } from './bank.js';
 import { budgetPeriod } from './shared.js';
 import { when, span, SETTINGS_ID, debtStrategy, planPayment } from './debts.js';
-import { eventsToday, eventTime } from './calendar.js';
 import { docsExpiring } from './docs.js';
-import { dinnerOn } from './meals.js';
-import { todoToday } from './tasks.js';
+import { renderToday } from './today.js';
 import * as db from '../db.js';
+
+let showAll = false; // every loose end, not just the pressing ones
+let moreOpen = false; // the folded-away spending detail
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
@@ -299,53 +300,36 @@ export function renderOverview() {
   const debtTotal = d.sum(d.owing, (x) => x.balance);
   const plan = d.owing.length ? payoffPlan(d.owing, d.extra, debtStrategy()) : null;
 
-  // Tonight's dinner, once the family has started planning meals.
-  const dinner = dinnerOn(d.now);
-  const tonight =
-    dinner &&
-    h(
-      'button',
-      { class: 'card payday', onclick: () => goTo('meals') },
-      h('div', { class: 'tx-line' }, h('span', {}, h('span', { class: 'muted small' }, 'Dinner tonight'), h('h2', {}, dinner.meal)), dinner.cook && h('span', { class: 'muted small' }, `${dinner.cook} is cooking`))
-    );
-
-  // What's on the to-do list for today, or overdue.
-  const todo = todoToday();
-  const toDo =
-    todo.length > 0 &&
-    h(
-      'button',
-      { class: 'card payday', onclick: () => goTo('tasks') },
-      h('div', { class: 'list-head' }, h('span', { class: 'muted small' }, 'To do today'), h('span', { class: 'muted small' }, String(todo.length))),
-      todo.slice(0, 4).map((t) => h('div', { class: 'tx-line' }, h('span', {}, t.title, t.due < d.now && h('span', { class: 'badge' }, 'Overdue')), t.who && h('span', { class: 'muted small' }, t.who))),
-      todo.length > 4 && h('div', { class: 'muted small' }, `and ${todo.length - 4} more`)
-    );
-
-  // What's on the family's calendars today.
-  const events = eventsToday();
-  const onToday =
-    events.length > 0 &&
-    h(
-      'button',
-      { class: 'card payday', onclick: () => goTo('calendar') },
-      h('div', { class: 'list-head' }, h('span', { class: 'muted small' }, 'On today'), h('span', { class: 'muted small' }, String(events.length))),
-      events.slice(0, 4).map((e) => h('div', { class: 'tx-line' }, h('span', {}, e.title), h('span', { class: 'muted small' }, [eventTime(e), e.source.who].filter(Boolean).join(' · ')))),
-      events.length > 4 && h('div', { class: 'muted small' }, `and ${events.length - 4} more`)
-    );
-
   const hour = new Date().getHours();
   const hero = h(
     'div',
     { class: 'hero' },
     h('div', { class: 'hero-date' }, new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })),
     h('div', { class: 'hero-title' }, hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'),
-    h('div', { class: 'hero-note' }, ends.length === 0 ? 'Everything is tied up.' : `${plural(ends.length, 'loose end')} to tie up.`)
+    h('div', { class: 'hero-note' }, ends.length === 0 ? 'Nothing needs your attention.' : `${plural(ends.length, 'thing')} ${ends.length === 1 ? 'needs' : 'need'} attention.`)
   );
+
+  // Urgent things first; the rest fold away until asked for.
+  const order = { urgent: 0, todo: 1, info: 2 };
+  const sorted = [...ends].sort((a, b) => order[a.level] - order[b.level]);
+  const pressing = sorted.filter((e) => e.level !== 'info');
+  const shown = showAll || pressing.length === 0 ? sorted : pressing;
+  const endRow = (e) => h('button', { class: 'end', onclick: () => goTo(e.tab) }, h('span', { class: 'dot ' + e.level, 'aria-hidden': 'true' }), h('span', {}, e.text), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›'));
+  const spending = renderSpending(d);
 
   return [
     hero,
-    // Today at a glance: side by side when there's room.
-    (onToday || tonight || toDo) && h('div', { class: 'home-today' }, onToday, tonight, toDo),
+    // The family's day first: calendar, dinner, to-dos, groceries.
+    ...renderToday(),
+    ends.length > 0 &&
+      h(
+        'div',
+        { class: 'card home-attention' },
+        h('div', { class: 'list-head' }, h('h2', {}, 'Needs attention'), h('span', { class: 'muted' }, String(ends.length))),
+        shown.map(endRow),
+        shown.length < sorted.length && h('button', { class: 'link', onclick: () => { showAll = true; rerender(); } }, `Show ${plural(sorted.length - shown.length, 'smaller thing')}`)
+      ),
+    h('h2', { class: 'home-heading' }, 'Money'),
     h(
       'div',
       { class: 'tiles' },
@@ -354,17 +338,16 @@ export function renderOverview() {
       tile('Due in 7 days', money(dueTotal), d.overdue.length ? `${plural(d.dueSoon.length + d.overdue.length, 'bill')}, ${d.overdue.length} overdue` : plural(d.dueSoon.length, 'bill'), 'bills', 'bills'),
       tile('Debt', money(debtTotal), plan && !plan.never ? `Debt-free about ${when(plan.months)}` : plural(d.owing.length, 'debt'), 'debts', 'debts')
     ),
-    h(
-      'div',
-      { class: 'card' },
-      h('div', { class: 'list-head' }, h('h2', {}, 'Loose ends'), ends.length > 0 && h('span', { class: 'muted' }, String(ends.length))),
-      ends.length === 0
-        ? h('p', { class: 'muted' }, 'Nothing needs your attention right now.')
-        : ends.map((e) => h('button', { class: 'end', onclick: () => goTo(e.tab) }, h('span', { class: 'dot ' + e.level, 'aria-hidden': 'true' }), h('span', {}, e.text), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')))
-    ),
     renderPayday(d),
     renderGoals(d),
-    renderSpending(d),
-    ideas.length > 0 && h('div', { class: 'card' }, h('h2', {}, 'Worth a look'), h('ul', { class: 'ideas' }, ideas.map((text) => h('li', {}, text)))),
+    // The slower-moving detail folds away so the page stays short.
+    (spending || ideas.length > 0) &&
+      h(
+        'details',
+        { class: 'card home-more', open: moreOpen, ontoggle: (e) => (moreOpen = e.target.open) },
+        h('summary', {}, 'Spending and ideas'),
+        spending,
+        ideas.length > 0 && h('div', {}, h('h2', {}, 'Worth a look'), h('ul', { class: 'ideas' }, ideas.map((text) => h('li', {}, text))))
+      ),
   ];
 }
