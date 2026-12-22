@@ -56,7 +56,7 @@ async function refresh() {
     const events = [];
     const errors = {};
     const written = {}; // how each event is written in its calendar, for "Why is this here?"
-    const labels = (result.feeds || []).map((f) => ({ id: f.id, name: f.name, who: f.who, color: f.color }));
+    const labels = (result.feeds || []).map((f) => ({ id: f.id, name: f.name, who: f.who, color: f.color, hidden: f.hidden || [] }));
     for (const f of result.feeds || []) {
       if (f.error) { errors[f.id] = f.error; continue; }
       for (const e of eventsBetween(parseCalendar(f.text), from, to)) {
@@ -89,7 +89,7 @@ function calendarEvents(from, to) {
   // A display login goes by the labels that came with the events.
   const known = new Map((displayOnly ? cache.labels || [] : feeds()).map((f) => [f.id, f]));
   return cache
-    .events.filter((e) => e.date >= from && e.date <= to && known.has(e.feed)).map((e) => ({ ...e, source: known.get(e.feed) }))
+    .events.filter((e) => e.date >= from && e.date <= to && known.has(e.feed) && !(known.get(e.feed).hidden || []).some((x) => x.uid === e.uid)).map((e) => ({ ...e, source: known.get(e.feed) }))
     .sort((a, b) => a.date.localeCompare(b.date) || Number(b.allDay) - Number(a.allDay) || a.start - b.start);
 }
 
@@ -154,6 +154,17 @@ function renderDay(date, events, hub, now) {
 
 // "Why is this here?": how the event is written in its calendar. Only its
 // title, times and repeat rule; no notes or guests.
+// Hide an event from the hub: every date of it, if it repeats. The
+// calendar it came from isn't touched.
+function hide(e) {
+  const feed = db.get(e.feed);
+  if (!feed || !e.uid) return;
+  if (!confirm(`Hide "${e.title}" from the hub? If it repeats, every date is hidden. Your calendar isn't changed, and you can show it again under Calendars.`)) return;
+  db.put('calfeed', { ...feed, hidden: [...(feed.hidden || []).filter((x) => x.uid !== e.uid), { uid: e.uid, title: e.title }] });
+  asking = null;
+  rerender();
+}
+
 const whyKey = (e) => `${e.feed}|${e.uid}|${e.date}|${e.start}`;
 function why(e) {
   const text = [`Shown: ${e.date} ${e.allDay ? 'all day' : timeOf(e.start)} · ${e.source.name}`, readCache().written?.[e.feed + '|' + e.uid] || '(Tap "Check now" below, then open this again.)'].join('\n');
@@ -162,6 +173,8 @@ function why(e) {
     { class: 'cal-why' },
     h('div', { class: 'muted small' }, 'How this event is written in the calendar. If it shouldn\'t be here, copy this and send it along.'),
     h('pre', {}, text),
+    h('button', { class: 'link', onclick: () => hide(e) }, 'Hide from the hub'),
+    ' · ',
     h('button', { class: 'link', onclick: (ev) => { navigator.clipboard?.writeText(text); ev.target.textContent = 'Copied'; } }, 'Copy')
   );
 }
@@ -233,7 +246,8 @@ function renderFeeds(list, errors) {
           ' ',
           f.name,
           f.who && h('span', { class: 'muted small' }, ' · ' + f.who),
-          errors[f.id] && h('div', { class: 'warn small' }, errors[f.id])
+          errors[f.id] && h('div', { class: 'warn small' }, errors[f.id]),
+          (f.hidden || []).map((x) => h('div', { class: 'muted small' }, `Hidden: ${x.title} `, h('button', { class: 'link', 'aria-label': `Show ${x.title} again`, onclick: () => { db.put('calfeed', { ...f, hidden: f.hidden.filter((y) => y.uid !== x.uid) }); rerender(); } }, 'Show again')))
         ),
         h('button', { class: 'link', onclick: () => { if (confirm(`Disconnect "${f.name}"? Its events leave this page; the calendar itself isn't touched.`)) { db.remove(f.id); rerender(); } } }, 'Disconnect')
       ),

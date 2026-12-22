@@ -12,7 +12,7 @@
 //
 // It needs no settings of its own.
 
-export const VERSION = 2;
+export const VERSION = 3;
 const MAX_BYTES = 4 * 1024 * 1024; // a busy work calendar is 1-2 MB
 const TIMEOUT_MS = 12000;
 
@@ -59,7 +59,7 @@ export async function fetchFeed(link, fetchFn = fetch) {
 export async function run(action, feeds, fetchFn = fetch) {
   if (action === 'status') return { version: VERSION };
   if (action === 'fetch') {
-    const results = await Promise.all(feeds.slice(0, 12).map(async (f) => ({ id: f.id, name: f.name || '', who: f.who || '', color: f.color || '', ...(await fetchFeed(f.url, fetchFn)) })));
+    const results = await Promise.all(feeds.slice(0, 12).map(async (f) => ({ id: f.id, name: f.name || '', who: f.who || '', color: f.color || '', hidden: f.hidden || [], ...(await fetchFeed(f.url, fetchFn)) })));
     return { version: VERSION, feeds: results };
   }
   throw new Error('Unknown action.');
@@ -93,7 +93,7 @@ async function handle(req) {
     if (body.action === 'fetch') {
       const { data, error } = await db.from('records').select('id, data').eq('kind', 'calfeed').eq('deleted', false);
       if (error) throw new Error(error.message);
-      feeds = (data || []).map((r) => ({ id: r.id, url: r.data?.url, name: r.data?.name, who: r.data?.who, color: r.data?.color }));
+      feeds = (data || []).map((r) => ({ id: r.id, url: r.data?.url, name: r.data?.name, who: r.data?.who, color: r.data?.color, hidden: r.data?.hidden }));
     }
     return reply(await run(body.action, feeds));
   } catch (err) {
