@@ -77,3 +77,21 @@ test('calendar links: webcal is https, and only real web links pass', () => {
   assert.equal(calendarUrl('http://example.com/a.ics'), '');
   assert.equal(calendarUrl('my calendar'), '');
 });
+
+test('a cancelled date of a repeating event is left out, and "every weekday" skips weekends', () => {
+  const text = cal(
+    ['UID:20', 'SUMMARY:Work Out', 'DTSTART;TZID=America/New_York:20261216T153000', 'DURATION:PT1H', 'RRULE:FREQ=WEEKLY'],
+    ['UID:20', 'SUMMARY:Work Out', 'STATUS:CANCELLED', 'RECURRENCE-ID;TZID=America/New_York:20261223T153000', 'DTSTART;TZID=America/New_York:20261223T153000', 'DURATION:PT1H'],
+    ['UID:21', 'SUMMARY:Walk', 'DTSTART;VALUE=DATE:20261224', 'RRULE:FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR'],
+    ['UID:22', 'SUMMARY:Pool', 'DTSTART;VALUE=DATE:20260601', 'RRULE:FREQ=WEEKLY;BYMONTH=6,7,8']
+  );
+  assert.deepEqual(list(text, '2026-12-16', '2026-12-30'), [
+    '2026-12-16 20:30 Work Out',
+    '2026-12-24 all-day Walk',
+    '2026-12-25 all-day Walk',
+    '2026-12-28 all-day Walk',
+    '2026-12-29 all-day Walk',
+    '2026-12-30 all-day Walk',
+    '2026-12-30 20:30 Work Out',
+  ]);
+});

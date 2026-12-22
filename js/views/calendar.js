@@ -27,6 +27,7 @@ const COLORS = ['#1f7a5a', '#2563a8', '#a8452b', '#7a4fa3', '#a37b12', '#0f7f8c'
 let start = today(); // first of the seven days on screen
 let loading = false;
 let problem = ''; // why the last refresh failed, if it did
+let failedAt = 0; // when it failed, so it can be tried again later
 let adding = null; // the "connect a calendar" form, while it's open
 let coloring = null; // the calendar whose colour is being picked
 let displayOnly = false; // a display login: it can't see the calendar records
@@ -62,6 +63,7 @@ async function refresh() {
     }
     localStorage.setItem(CACHE, JSON.stringify({ at: Date.now(), events, errors, labels }));
   } catch (err) {
+    failedAt = Date.now();
     problem = /not found|failed to send|404/i.test(err?.message || '') ? "The calendar helper isn't set up on Supabase yet. See \"Family calendar\" in the README." : err?.message || "Couldn't refresh the calendars.";
   }
   loading = false;
@@ -70,7 +72,8 @@ async function refresh() {
 
 // Refresh quietly when what we have is getting old.
 function keepFresh() {
-  if ((feeds().length > 0 || displayOnly) && !problem && Date.now() - readCache().at > STALE_MS && navigator.onLine !== false) refresh();
+  // After a failure (the wifi dropping, say) try again in five minutes.
+  if ((feeds().length > 0 || displayOnly) && (!problem || Date.now() - failedAt > 5 * 60000) && Date.now() - readCache().at > STALE_MS && navigator.onLine !== false) refresh();
 }
 
 const timeOf = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(':00', '').replace(' ', '').toLowerCase();
