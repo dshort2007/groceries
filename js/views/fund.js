@@ -5,7 +5,7 @@
 
 import { h, money, rerender, goTo } from '../ui.js';
 import { today, addDays, fundingPlan, expectedIncome, debtStatus, goalStatus, priceChanges } from '../money.js';
-import { budgetPeriod, activeBills } from './shared.js';
+import { budgetPeriod, budgetMode, activeBills } from './shared.js';
 import { debtStrategy } from './debts.js';
 import * as db from '../db.js';
 
@@ -27,7 +27,7 @@ function reason(line, now) {
   if (line.kind === 'spending') return `This paycheck's share of ${money(line.total)} a month`;
   if (line.kind === 'goal') return `Goal of ${money(line.total)} by ${day(line.date)}` + (line.paydays > 1 ? ` · ${line.paydays} paydays to go` : '');
   const what = line.payments === 1 ? (line.billName === line.name ? '' : `${line.billName}: `) + money(line.total) : `${money(line.total)} in bills`;
-  const held = line.held > 0.004 ? ` · ${money(line.held)} already set aside` : '';
+  const held = line.held > 0.004 ? ` · ${money(line.held)} already set aside` : line.overspent > 0.004 ? ` · plus ${money(line.overspent)} the envelope is overspent` : '';
   if (line.date < now) return `${what}, was due ${day(line.date)}${held}`;
   return `${what} due ${line.payments === 1 ? '' : 'by '}${day(line.date)}` + (line.paydays > 1 ? ` · ${line.paydays} paydays to go` : '') + held;
 }
@@ -92,7 +92,7 @@ export function renderFund(budget) {
   // by today but hasn't shown up from the bank yet.
   const pending = expectedIncome(paychecks, txs, addDays(now, -3), now, now).reduce((sum, p) => sum + p.amount, 0);
   const pool = round2(budget.leftToAssign + pending);
-  const plan = fundingPlan({ envelopes, bills: activeBills(), paychecks, have, pool, now });
+  const plan = fundingPlan({ envelopes, bills: activeBills(), paychecks, have, pool, now, assignments: db.all('assign'), periodStart: (date) => budgetPeriod(date).start });
   if (!plan || pool <= 0.004) return null;
 
   const settings = db.get(FUND_SETTINGS) || { id: FUND_SETTINGS };
@@ -124,6 +124,16 @@ export function renderFund(budget) {
     );
   }
 
+  const row = (line) =>
+    h(
+      'div',
+      { class: 'tx-line fund-line' },
+      h('span', {}, line.name, line.urgent > 0 && h('span', { class: 'badge' }, line.dueSoon ? 'Due before next payday' : 'Overspent'), h('div', { class: 'muted small' }, reason(line, now), line.short > 0.004 && h('span', { class: 'neg' }, ` · ${money(line.short)} short`))),
+      h('strong', {}, money(line.amount))
+    );
+  const funded = plan.lines.filter((l) => l.amount > 0);
+  const unfunded = plan.lines.filter((l) => !(l.amount > 0));
+
   return h(
     'div',
     { class: 'card fund' },
@@ -134,16 +144,18 @@ export function renderFund(budget) {
       `${plan.payday.names.join(' + ')}, ${day(plan.payday.date)}.` +
         (pending > 0 ? ' Counting pay that\'s due but hasn\'t arrived from the bank yet.' : '') +
         (plan.next ? ` Next payday ${day(plan.next.date)}.` : '') +
-        ' Bills are set aside a little each payday, so the money is there when they come due.'
+        ` ${money(pool)} hasn't been given a job yet` + (budget.assignedLater > 0.004 ? `, after the ${money(budget.assignedLater)} already assigned to later ${budgetMode()}s` : '') + '. Here\'s where it would do the most good.'
     ),
-    plan.lines.map((line) =>
+    funded.map(row),
+    // When the money runs out, the envelopes it didn't reach are folded
+    // away so the card stays about what this paycheck CAN do.
+    unfunded.length > 0 &&
       h(
-        'div',
-        { class: 'tx-line fund-line' },
-        h('span', {}, line.name, line.urgent > 0 && h('span', { class: 'badge' }, 'Due before next payday'), h('div', { class: 'muted small' }, reason(line, now), line.short > 0.004 && h('span', { class: 'neg' }, ` · ${money(line.short)} short`))),
-        h('strong', {}, money(line.amount))
-      )
-    ),
+        'details',
+        { class: 'fund-rest' },
+        h('summary', {}, `${unfunded.length} more envelope${unfunded.length === 1 ? '' : 's'} this paycheck doesn't reach`, h('span', { class: 'muted small' }, ` ${money(unfunded.reduce((sum, l) => sum + l.short, 0))}`)),
+        unfunded.map(row)
+      ),
     h(
       'div',
       { class: 'pay-totals' },
@@ -152,7 +164,7 @@ export function renderFund(budget) {
         ? h('div', { class: 'tx-line' }, h('strong', {}, 'Short of the plan by'), h('strong', { class: 'neg' }, money(plan.short)))
         : h('div', { class: 'tx-line' }, h('strong', {}, 'Left to decide'), h('strong', { class: 'pos' }, money(plan.left)))
     ),
-    plan.short > 0.004 && h('p', { class: 'small' }, 'This paycheck doesn\'t stretch to everything. What\'s due soonest is covered first; the rest is spread over the paydays still to come.'),
+    plan.short > 0.004 && h('p', { class: 'small' }, 'That\'s normal while the envelopes are catching up: the plan asks each paycheck to start saving for bills further out, as well as paying the ones due now. What\'s due soonest is covered first, and the gap shrinks as later paydays chip in.'),
     h(
       'div',
       { class: 'button-row' },

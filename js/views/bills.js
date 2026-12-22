@@ -191,6 +191,50 @@ function renderBill(bill, available, payment) {
   );
 }
 
+// Payments that look like bills but aren't set up: the same place at a
+// steady rhythm, or a single charge that's plainly a bill (a utility, rent,
+// insurance). One tap adds it. Shown on the Bills and Transactions pages.
+export function renderBillSuggestions() {
+  const everyBill = db.all('bill');
+  const settings = db.get(SUGGEST_SETTINGS) || { id: SUGGEST_SETTINGS };
+  const found = suggestBills(db.all('tx'), everyBill, settings.notBills, today());
+  if (found.length === 0) return null;
+  return h(
+    'div',
+    { class: 'card' },
+    h('div', { class: 'list-head' }, h('h2', {}, 'Looks like a bill'), h('span', { class: 'muted' }, String(found.length))),
+    h('p', { class: 'muted small' }, "Payments that aren't on your bills list yet: either regular ones, or a first charge from the kind of place that bills every month."),
+    found.map((f) =>
+      h(
+        'div',
+        { class: 'tx' },
+        h(
+          'div',
+          { class: 'tx-line' },
+          h('span', {}, h('strong', {}, f.name), h('div', { class: 'muted small' }, f.first ? `paid once, ${longDate(f.lastPaid)} · ${f.label} · next about ${longDate(f.nextDue)}` : `${f.label}${f.variable ? ', amount varies' : ''} · paid ${f.count} times · next about ${longDate(f.nextDue)}`)),
+          h('strong', {}, money(f.amount))
+        ),
+        h(
+          'div',
+          { class: 'tx-line bill-actions' },
+          h(
+            'button',
+            {
+              onclick: () => {
+                // It arrived from the bank, so marking it paid shouldn't add a second transaction.
+                editingId = db.put('bill', { name: f.name, amount: f.amount, nextDue: f.nextDue, day: f.day, days: f.days, every: f.every, envelopeId: f.envelopeId, accountId: f.accountId, variable: f.variable, record: !f.fromBank, lastPaid: f.lastPaid });
+                rerender();
+              },
+            },
+            'Add as a bill'
+          ),
+          h('button', { class: 'link', onclick: () => { db.put('settings', { ...settings, notBills: [...(settings.notBills || []), f.key] }); rerender(); } }, 'Not a bill')
+        )
+      )
+    )
+  );
+}
+
 export function renderBills() {
   const tabs = h(
     'div',
@@ -346,40 +390,7 @@ function renderCalendar() {
     h('button', { type: 'submit', class: 'primary' }, 'Add')
   );
 
-  // ---- Regular payments that look like bills but aren't set up ----
-  const settings = db.get(SUGGEST_SETTINGS) || { id: SUGGEST_SETTINGS };
-  const found = suggestBills(txs, everyBill, settings.notBills, now);
-  const suggestions =
-    found.length > 0 &&
-    h(
-      'div',
-      { class: 'card' },
-      h('div', { class: 'list-head' }, h('h2', {}, 'Looks like a bill'), h('span', { class: 'muted' }, String(found.length))),
-      h('p', { class: 'muted small' }, 'Payments to the same place at a steady rhythm that aren\'t on your list yet.'),
-      found.map((f) =>
-        h(
-          'div',
-          { class: 'tx' },
-          h('div', { class: 'tx-line' }, h('span', {}, h('strong', {}, f.name), h('div', { class: 'muted small' }, `${f.label}${f.variable ? ', amount varies' : ''} · paid ${f.count} times · next about ${longDate(f.nextDue)}`)), h('strong', {}, money(f.amount))),
-          h(
-            'div',
-            { class: 'tx-line bill-actions' },
-            h(
-              'button',
-              {
-                onclick: () => {
-                  // It arrived from the bank, so marking it paid shouldn't add a second transaction.
-                  editingId = db.put('bill', { name: f.name, amount: f.amount, nextDue: f.nextDue, day: f.day, days: f.days, every: f.every, envelopeId: f.envelopeId, accountId: f.accountId, variable: f.variable, record: !f.fromBank, lastPaid: f.lastPaid });
-                  rerender();
-                },
-              },
-              'Add as a bill'
-            ),
-            h('button', { class: 'link', onclick: () => { db.put('settings', { ...settings, notBills: [...(settings.notBills || []), f.key] }); rerender(); } }, 'Not a bill')
-          )
-        )
-      )
-    );
+  const suggestions = renderBillSuggestions();
 
   // Sorted by name or by who's paid: one plain list instead of sections.
   const text = (b) => (sortBy === 'payTo' ? `${b.payTo || '\uffff'} ${b.name}` : b.name || '').toLowerCase();
