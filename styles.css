@@ -809,3 +809,9 @@ body.display footer { max-width: none; opacity: 0.6; }
 .board .cal-event { grid-template-columns: 10px 5em minmax(0, 1fr); }
 @media (min-width: 700px) { .board { grid-template-columns: repeat(2, minmax(0, 1fr)); } .board > :last-child { grid-column: 1 / -1; } .board-groceries { columns: 2; column-gap: 28px; } .board-groceries .board-tick { break-inside: avoid; } .board-groceries .board-tick:first-of-type { border-top: 1px solid var(--line); } }
 @media (min-width: 1100px) { .board { grid-template-columns: 1.15fr 1fr 1fr; } .board > :last-child { grid-column: auto; } .board-groceries { columns: 1; } }
+
+/* Choosing a calendar's colour */
+button.cal-dot.pick { width: 22px; height: 22px; padding: 0; border: 2px solid var(--card); box-shadow: 0 0 0 1px var(--line); vertical-align: -5px; cursor: pointer; }
+.cal-swatches { display: flex; flex-wrap: wrap; gap: 10px; padding: 6px 0 10px; }
+button.cal-swatch { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 3px solid var(--card); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+button.cal-swatch.on { box-shadow: 0 0 0 2px var(--text); }
