@@ -7,9 +7,12 @@
 // the text back for the app to read. It only ever fetches those saved
 // links; it can't be pointed at an address of the caller's choosing.
 //
+// A kitchen-display login (see supabase/setup-display.sql) may call it too.
+// It never sees the links themselves, only each calendar's name and colour.
+//
 // It needs no settings of its own.
 
-export const VERSION = 1;
+export const VERSION = 2;
 const MAX_BYTES = 4 * 1024 * 1024; // a busy work calendar is 1-2 MB
 const TIMEOUT_MS = 12000;
 
@@ -56,7 +59,7 @@ export async function fetchFeed(link, fetchFn = fetch) {
 export async function run(action, feeds, fetchFn = fetch) {
   if (action === 'status') return { version: VERSION };
   if (action === 'fetch') {
-    const results = await Promise.all(feeds.slice(0, 12).map(async (f) => ({ id: f.id, ...(await fetchFeed(f.url, fetchFn)) })));
+    const results = await Promise.all(feeds.slice(0, 12).map(async (f) => ({ id: f.id, name: f.name || '', who: f.who || '', color: f.color || '', ...(await fetchFeed(f.url, fetchFn)) })));
     return { version: VERSION, feeds: results };
   }
   throw new Error('Unknown action.');
@@ -74,19 +77,23 @@ async function handle(req) {
     const { createClient } = await import('npm:@supabase/supabase-js@2');
     const db = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 
-    // Only signed-in family members.
+    // Only signed-in family members, or a kitchen-display login.
     const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
     const { data: auth } = await db.auth.getUser(jwt);
     if (!auth?.user) return reply({ error: 'Please sign in again.' }, 401);
     const { data: member } = await db.from('members').select('user_id').eq('user_id', auth.user.id);
-    if (!member?.length) return reply({ error: 'This login is not on the family list.' }, 403);
+    if (!member?.length) {
+      // The viewers table only exists once the display has been set up.
+      const { data: viewer } = await db.from('viewers').select('user_id').eq('user_id', auth.user.id);
+      if (!viewer?.length) return reply({ error: 'This login is not on the family list.' }, 403);
+    }
 
     const body = await req.json();
     let feeds = [];
     if (body.action === 'fetch') {
       const { data, error } = await db.from('records').select('id, data').eq('kind', 'calfeed').eq('deleted', false);
       if (error) throw new Error(error.message);
-      feeds = (data || []).map((r) => ({ id: r.id, url: r.data?.url }));
+      feeds = (data || []).map((r) => ({ id: r.id, url: r.data?.url, name: r.data?.name, who: r.data?.who, color: r.data?.color }));
     }
     return reply(await run(body.action, feeds));
   } catch (err) {

@@ -232,6 +232,13 @@ export async function isMember() {
   return data.length > 0;
 }
 
+// Is this a display-only login? (See supabase/setup-display.sql.)
+// False when that table hasn't been set up.
+export async function isViewer() {
+  const { data, error } = await client.from('viewers').select('user_id');
+  return !error && data.length > 0;
+}
+
 export async function signOut() {
   await client.auth.signOut();
   try {

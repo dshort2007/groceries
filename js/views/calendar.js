@@ -28,6 +28,8 @@ let start = today(); // first of the seven days on screen
 let loading = false;
 let problem = ''; // why the last refresh failed, if it did
 let adding = null; // the "connect a calendar" form, while it's open
+let displayOnly = false; // a display login: it can't see the calendar records
+export const calendarForDisplay = () => { displayOnly = true; };
 
 const feeds = () => db.all('calfeed').sort((a, b) => (a.sort || 0) - (b.sort || 0));
 
@@ -50,13 +52,14 @@ async function refresh() {
     const to = addDays(today(), AHEAD);
     const events = [];
     const errors = {};
+    const labels = (result.feeds || []).map((f) => ({ id: f.id, name: f.name, who: f.who, color: f.color }));
     for (const f of result.feeds || []) {
       if (f.error) { errors[f.id] = f.error; continue; }
       for (const e of eventsBetween(parseCalendar(f.text), from, to)) {
         events.push({ feed: f.id, date: e.date, title: e.title, location: e.location, allDay: e.allDay, start: e.start?.getTime() || 0, end: e.end?.getTime() || 0 });
       }
     }
-    localStorage.setItem(CACHE, JSON.stringify({ at: Date.now(), events, errors }));
+    localStorage.setItem(CACHE, JSON.stringify({ at: Date.now(), events, errors, labels }));
   } catch (err) {
     problem = /not found|failed to send|404/i.test(err?.message || '') ? "The calendar helper isn't set up on Supabase yet. See \"Family calendar\" in the README." : err?.message || "Couldn't refresh the calendars.";
   }
@@ -66,7 +69,7 @@ async function refresh() {
 
 // Refresh quietly when what we have is getting old.
 function keepFresh() {
-  if (feeds().length > 0 && !problem && Date.now() - readCache().at > STALE_MS && navigator.onLine !== false) refresh();
+  if ((feeds().length > 0 || displayOnly) && !problem && Date.now() - readCache().at > STALE_MS && navigator.onLine !== false) refresh();
 }
 
 const timeOf = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(':00', '').replace(' ', '').toLowerCase();
@@ -75,8 +78,10 @@ const shortDate = (date) => new Date(date + 'T00:00:00Z').toLocaleDateString('en
 
 // Everything on the calendars between two dates, by day.
 function calendarEvents(from, to) {
-  const known = new Map(feeds().map((f) => [f.id, f]));
-  return readCache()
+  const cache = readCache();
+  // A display login goes by the labels that came with the events.
+  const known = new Map((displayOnly ? cache.labels || [] : feeds()).map((f) => [f.id, f]));
+  return cache
     .events.filter((e) => e.date >= from && e.date <= to && known.has(e.feed)).map((e) => ({ ...e, source: known.get(e.feed) }))
     .sort((a, b) => a.date.localeCompare(b.date) || Number(b.allDay) - Number(a.allDay) || a.start - b.start);
 }
@@ -99,7 +104,9 @@ function hubEvents(from, to) {
   return out;
 }
 
-// Calendar events between two dates, for the assistant.
+// Calendar events between two dates, for the assistant and the display.
+export { keepFresh as keepCalendarFresh, timeOf };
+
 export const eventsBetweenDates = (from, to) => calendarEvents(from, to);
 
 // Today's calendar events, for the Home page.
