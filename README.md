@@ -50,7 +50,7 @@ transactions, a debt payoff planner, and a grocery price planner.
   round every week, and upkeep like the air filter or an oil change, each
   with an optional person, date and list. Ticking off something that
   repeats moves it to its next date. What's due today shows on the Home page.
-- **More > Ask**: put a question to an AI assistant about your own numbers
+- **Ask**: put a question to an AI assistant about your own numbers
   ("can we afford new tires this month?"). It reads a summary of where
   things stand and answers in plain words. It can't change anything.
 - **More > Calendar**: everyone's calendars on one page, a week at a time,
@@ -60,6 +60,10 @@ transactions, a debt payoff planner, and a grocery price planner.
 - **More > Documents**: a private place for insurance cards, school forms,
   the car registration and the like. Each can have a category, a person
   and an expiry date; anything expired or about to shows on the Home page.
+- **More > Passwords**: the family's logins behind one passphrase. Entries
+  are encrypted on the device before they're saved, so they can't be read
+  on Supabase, in a backup, or by the assistant. There is no reset: a
+  forgotten passphrase means the entries can't be opened.
 - **More > Reports**: income against spending by month and by year, where
   the money went compared with usual, the biggest payees, bills that don't
   come every month, and net worth over time.
@@ -68,8 +72,8 @@ transactions, a debt payoff planner, and a grocery price planner.
 - **More > Side business**: log each job and see how it divides between the
   business, family savings and personal pay, by percentages you set.
 
-On a phone there are six tabs along the bottom: Home, Money (Budget,
-Transactions, Bills and Debts), Groceries, Meals, To do and More. On a wide
+On a phone there are seven tabs along the bottom: Home, Money (Budget,
+Transactions, Bills and Debts), Groceries, Meals, To do, Ask and More. On a wide
 screen (an iPad on its side, or a computer) they become a sidebar that lists
 every page, and the Home page spreads into two columns.
 
@@ -171,7 +175,7 @@ Anthropic's Claude and shows the answer. Two things to know first:
 3. **Supabase > Edge Functions**: create a function named `assistant`, paste
    in `supabase/functions/assistant/index.ts`, turn off "Verify JWT", and
    deploy.
-4. In the app: **More > Ask**.
+4. In the app: the **Ask** tab.
 
 ## Prices from a cart screenshot
 

@@ -772,3 +772,17 @@ button.link.doc-open { text-align: left; color: var(--text); text-decoration: no
 .ask-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ask-turn.user .ask-text { font-weight: 600; }
 .ask-preview { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.78rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; max-height: 60vh; overflow: auto; }
+
+/* ---------- Passwords ---------- */
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.vault-gate input { width: 100%; }
+.vault-password { align-items: end; }
+.vault-password .field { flex: 1; }
+.vault-entry { display: grid; gap: 8px; }
+.vault-shown { background: var(--field); border-radius: 10px; padding: 8px 12px; overflow-wrap: anywhere; user-select: all; }
+
+/* Seven tabs on a phone: a little tighter so each label still fits. */
+@media (max-width: 620px) {
+  body > nav button { padding-left: 0; padding-right: 0; min-width: 0; }
+  body > nav button span:last-child { font-size: 0.68rem; letter-spacing: -0.01em; }
+}

@@ -14,6 +14,7 @@ import { renderTasks } from './views/tasks.js';
 import { renderCalendar } from './views/calendar.js';
 import { renderDocs } from './views/docs.js';
 import { renderAsk } from './views/ask.js';
+import { renderPasswords } from './views/passwords.js';
 import { renderSideJob, sideJobSettings } from './views/sidejob.js';
 import { renderReports, recordSnapshot } from './views/reports.js';
 import { renderBackup } from './views/backup.js';
@@ -33,9 +34,10 @@ const PAGES = [
   ['groceries', () => 'Groceries', renderGroceries],
   ['meals', () => 'Meals', renderMeals],
   ['tasks', () => 'To do', renderTasks],
-  ['ask', () => 'Ask', renderAsk, 'more'],
+  ['ask', () => 'Ask', renderAsk],
   ['calendar', () => 'Calendar', renderCalendar, 'more'],
   ['docs', () => 'Documents', renderDocs, 'more'],
+  ['passwords', () => 'Passwords', renderPasswords, 'more'],
   ['reports', () => 'Reports', renderReports, 'more'],
   ['sidejob', () => sideJobSettings().name, renderSideJob, 'more'],
   ['alerts', () => 'Alerts', renderAlerts, 'more'],
@@ -96,7 +98,7 @@ function goTo(next) {
   document.getElementById('scroll').scrollTop = 0; // on a phone the page scrolls inside this
 }
 
-// The navigation. On a phone it's six tabs along the bottom, with the
+// The navigation. On a phone it's seven tabs along the bottom, with the
 // money pages sharing one tab and the occasional ones under More. On a
 // wide screen (an iPad on its side, a computer) it's a sidebar with every
 // page listed. Both sets are drawn; styles.css decides which one shows.
