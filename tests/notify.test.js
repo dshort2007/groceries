@@ -133,7 +133,7 @@ test("today's date follows the family's time zone, not the server's", () => {
 
 // ---------- Alerts as things happen ----------
 
-const { events, isQuiet, DEFAULT_ALERTS } = await import(pathToFileURL(copy));
+const { events, evening, isQuiet, DEFAULT_ALERTS } = await import(pathToFileURL(copy));
 
 const base = [
   rec('envelope', 'groc', { name: 'Groceries' }),
@@ -147,7 +147,7 @@ const base = [
 test('the first check sends nothing and just takes notes', () => {
   const { alerts, state } = events(base, undefined, DEFAULT_ALERTS, '2026-11-30');
   assert.deepEqual(alerts, []);
-  assert.deepEqual(state, { txMark: 1000, red: [], low: [] });
+  assert.deepEqual(state, { txMark: 1000, red: [], low: [], earns: [] });
 });
 
 test('tells about money arriving, big purchases and transactions to file, once', () => {
@@ -201,4 +201,54 @@ test('quiet hours can run past midnight', () => {
   assert.deepEqual([20, 21, 23, 0, 6, 7, 12].map((h) => isQuiet(h, night)), [false, true, true, true, true, false, false]);
   assert.deepEqual([12, 13, 14, 15].map((h) => isQuiet(h, { quietFrom: 13, quietTo: 15 })), [false, true, true, false]);
   assert.equal(isQuiet(3, { quietFrom: 0, quietTo: 0 }), false); // same hour: no quiet time
+});
+
+test('the morning summary covers the family too, and can leave it out', () => {
+  const records = [
+    rec('task', 't1', { title: 'Trash', who: 'Piper', due: '2026-11-29' }),
+    rec('task', 't2', { title: 'Call the dentist', due: '2026-11-30' }),
+    rec('task', 't3', { title: 'Later', due: '2026-12-05' }),
+    rec('task', 't4', { title: 'Finished', due: '2026-11-30', done: true }),
+    rec('dinner', 'd1', { date: '2026-11-30', slot: 'dinner', meal: 'Tacos', cook: 'Dad' }),
+    rec('earn', 'e1', { who: 'Piper', title: 'Trash', amount: 2, status: 'pending' }),
+    rec('earn', 'e2', { who: 'Piper', title: 'Dishes', amount: 1, status: 'approved' }),
+    rec('doc', 'x1', { name: 'Car registration', expires: '2026-12-03' }),
+  ];
+  assert.deepEqual(digest(records, '2026-11-30', DEFAULT_ALERTS), {
+    title: 'Today at home',
+    body: 'To do today: Trash (Piper), Call the dentist, 1 overdue. Dinner: Tacos (Dad). 1 chore waiting for approval. Expiring this week: Car registration.',
+  });
+  assert.equal(digest(records, '2026-11-30', { ...DEFAULT_ALERTS, family: false }), null);
+  // Dinner on its own isn't worth a notification.
+  assert.equal(digest([records[4]], '2026-11-30', DEFAULT_ALERTS), null);
+});
+
+test('a chore ticked off is announced once', () => {
+  const start = events([], undefined, DEFAULT_ALERTS, '2026-11-30').state;
+  const done = [rec('earn', 'e1', { who: 'Piper', title: 'Trash', amount: 2, status: 'pending' })];
+  const one = events(done, start, DEFAULT_ALERTS, '2026-11-30');
+  assert.deepEqual(one.alerts, [{ title: 'Piper finished a chore', body: 'Piper: Trash ($2.00). Approve under Allowance.' }]);
+  assert.deepEqual(events(done, one.state, DEFAULT_ALERTS, '2026-11-30').alerts, []);
+  assert.deepEqual(events(done, start, { ...DEFAULT_ALERTS, chores: false }, '2026-11-30').alerts, []);
+});
+
+test('the end-of-day summary: done, still open, spent, and tomorrow', () => {
+  const records = [
+    rec('task', 't1', { title: 'Trash', who: 'Piper', due: '2026-12-07', repeat: 'd7', lastDone: '2026-11-30' }),
+    rec('task', 't2', { title: 'Call the dentist', done: true, doneOn: '2026-11-30' }),
+    rec('task', 't3', { title: 'Wrap presents', due: '2026-11-29' }),
+    rec('task', 't4', { title: 'Pack lunches', who: 'Dad', due: '2026-12-01' }),
+    rec('tx', 'x1', { date: '2026-11-30', amount: -42.5, payee: 'Kroger', envelopeId: 'e' }),
+    rec('tx', 'x2', { date: '2026-11-30', amount: -7.5, payee: 'Coffee', envelopeId: 'e' }),
+    rec('tx', 'x3', { date: '2026-11-30', amount: -500, payee: 'To savings', envelopeId: 'transfer' }),
+    rec('tx', 'x4', { date: '2026-11-30', amount: 900, payee: 'Pay', envelopeId: 'e' }),
+    rec('bill', 'b1', { name: 'Internet', nextDue: '2026-12-01' }),
+    rec('dinner', 'd1', { date: '2026-12-01', slot: 'dinner', meal: 'Chili' }),
+    rec('earn', 'e1', { who: 'Piper', title: 'Trash', amount: 2, status: 'pending' }),
+  ];
+  assert.deepEqual(evening(records, '2026-11-30'), {
+    title: 'End of day',
+    body: 'Done today: Trash, Call the dentist. Still open: Wrap presents. Spent today: $50.00 across 2 purchases. 1 chore waiting for approval. Tomorrow: Internet due; to do: Pack lunches (Dad); dinner is Chili.',
+  });
+  assert.equal(evening([], '2026-11-30'), null);
 });

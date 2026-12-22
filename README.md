@@ -143,6 +143,14 @@ family's data, never in this repository.
      Integrate calendar, and copy the "Secret address in iCal format".
 3. In the app: **More > Calendar > Connect a calendar**, and paste the link.
 
+### An event that shouldn't be there
+
+Tap an event's title on the Calendar page to see how it's written in the
+calendar it came from. **Hide from the hub** hides it (every date, if it
+repeats) without touching the calendar; it's listed under Calendars with
+**Show again**. For a display-only login to hide it too, redeploy the
+`calendar` function.
+
 ## Documents (optional)
 
 Files are kept in a private storage folder on Supabase that only the
@@ -177,13 +185,42 @@ Anthropic's Claude and shows the answer. Two things to know first:
    deploy.
 4. In the app: the **Ask** tab.
 
-### An event that shouldn't be there
+### Family notifications
 
-Tap an event's title on the Calendar page to see how it's written in the
-calendar it came from. **Hide from the hub** hides it (every date, if it
-repeats) without touching the calendar; it's listed under Calendars with
-**Show again**. For a display-only login to hide it too, redeploy the
-`calendar` function.
+If notifications are set up (see Notifications below), redeploy the `notify` function
+with the current `supabase/functions/notify/index.ts` to add:
+
+- to the morning summary: today's to-dos, dinner, chores waiting for
+  approval, and documents expiring within a week;
+- an alert when a kid ticks off a chore that pays;
+- an end-of-day summary at 8pm (the time can be changed): what got done,
+  what's still open, what was spent, and what tomorrow holds.
+
+Each can be switched off under **More > Alerts**. Notifications go to the
+parents' devices; a kid's login can't subscribe.
+
+## Kids' logins and allowance (optional)
+
+A kid's login shows their day (calendar, dinner, their to-dos, the grocery
+list), the To do and Calendar pages, and what allowance they've earned.
+The database refuses it everything else: no budget, bank, documents,
+passwords or assistant.
+
+1. **Supabase > Authentication > Users > Add user**: a login for each kid.
+2. **Supabase SQL Editor**: in the last statement of
+   `supabase/setup-kids.sql`, put each login's email and the kid's name,
+   spelled the way it is in "Who" on the To do page. Run it.
+3. If you use the family calendar, redeploy the `calendar` function.
+
+**Chores that pay.** On the To do page, edit a to-do, give it to someone
+and fill in "Pays". When a kid (or the kitchen display) ticks it off, it
+waits under **More > Allowance** for a parent to approve. A parent ticking
+it counts as approved. The Allowance page shows what each kid is owed and
+has a "Mark paid" button. It only keeps count; it doesn't move money in
+the budget.
+
+A kid's login can see what siblings have earned if they go looking in the
+data, since the rule is "limited logins can read allowance records".
 
 ## Kitchen display (optional)
 

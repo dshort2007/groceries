@@ -735,8 +735,7 @@ nav .wide-only { display: none; }
   /* The home page spreads into two columns of cards. */
   main[data-view="overview"] { max-width: none; columns: 2; column-gap: 20px; }
   main[data-view="overview"] > * { break-inside: avoid; }
-  main[data-view="overview"] > .hero, main[data-view="overview"] > .tiles, main[data-view="overview"] > .home-today { column-span: all; }
-  .home-today { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: 12px; align-items: start; }
+  main[data-view="overview"] > .hero, main[data-view="overview"] > .tiles, main[data-view="overview"] > .home-today, main[data-view="overview"] > .quick-add, main[data-view="overview"] > .home-heading, main[data-view="overview"] > .home-attention { column-span: all; }
   main[data-view="overview"] > .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
@@ -821,3 +820,24 @@ button.cal-title { all: unset; cursor: pointer; }
 button.cal-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cal-why { margin: 6px 0 4px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
 .cal-why pre { margin: 6px 0; font-size: 0.75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---------- Home: the family's day ---------- */
+.quick-add { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; margin-bottom: 12px; }
+.home-today { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; margin-bottom: 12px; }
+.today-card { margin: 0; }
+.today-card h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.today-big { font-size: 1.35rem; font-weight: 700; font-family: var(--rounded); line-height: 1.2; }
+.today-next { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.home-heading { margin: 18px 4px 8px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.home-more summary { cursor: pointer; font-weight: 600; }
+.home-more[open] summary { margin-bottom: 12px; }
+.home-more .card { border: none; box-shadow: none; padding: 0; margin: 0 0 16px; }
+@media (min-width: 1100px) { .home-today { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.today-card .list-head { flex-wrap: nowrap; }
+.today-card .list-head .link { white-space: nowrap; }
+
+/* ---------- Allowance, and a kid's login ---------- */
+.allowance-person { align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.allowance-person:first-of-type { border-top: none; }
+.allowance-person > span:last-child { text-align: right; }
+body.kid main > .today-card { margin-bottom: 12px; }

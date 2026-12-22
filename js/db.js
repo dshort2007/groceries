@@ -235,8 +235,17 @@ export async function isMember() {
 // Is this a display-only login? (See supabase/setup-display.sql.)
 // False when that table hasn't been set up.
 export async function isViewer() {
-  const { data, error } = await client.from('viewers').select('user_id');
-  return !error && data.length > 0;
+  return !!(await viewer());
+}
+
+// This login's entry on the limited-logins list, or null. A kid's login
+// has a name (see supabase/setup-kids.sql); the kitchen display's doesn't.
+export async function viewer() {
+  let { data, error } = await client.from('viewers').select('name');
+  // Before setup-kids.sql has been run there's no name column yet.
+  if (error) ({ data, error } = await client.from('viewers').select('user_id'));
+  if (error || data.length === 0) return null;
+  return { name: (data[0].name || '').trim() };
 }
 
 export async function signOut() {

@@ -8,7 +8,8 @@
 
 import { h, rerender } from '../ui.js';
 import { today, addDays } from '../money.js';
-import { completeTask, taskState } from '../tasks.js';
+import { taskState } from '../tasks.js';
+import { tickTask } from './allowance.js';
 import { eventsBetweenDates, keepCalendarFresh, timeOf } from './calendar.js';
 import * as db from '../db.js';
 
@@ -80,7 +81,7 @@ function todoCard(now) {
       return h(
         'label',
         { class: 'board-tick' },
-        h('input', { type: 'checkbox', 'aria-label': `Done: ${t.title}`, onchange: () => { db.put('task', completeTask(t, now)); rerender(); } }),
+        h('input', { type: 'checkbox', 'aria-label': `Done: ${t.title}`, onchange: () => { tickTask(t, now); rerender(); } }),
         h('span', {}, t.title, state === 'overdue' && h('span', { class: 'badge' }, 'Overdue'), h('div', { class: 'muted small' }, [t.who, state === 'overdue' || state === 'today' ? null : dayName(t.due, now)].filter(Boolean).join(' · ')))
       );
     })

@@ -2,7 +2,9 @@
 // upkeep for the house and cars. Each can belong to a person and a list,
 // and have a date. The logic is in js/tasks.js.
 
-import { h, rerender } from '../ui.js';
+import { h, rerender, numberField, money } from '../ui.js';
+import { tickTask } from './allowance.js';
+import { session } from '../session.js';
 import { today } from '../money.js';
 import { REPEATS, repeatLabel, completeTask, taskState, groupTasks, namesIn } from '../tasks.js';
 import * as db from '../db.js';
@@ -73,6 +75,7 @@ function renderTask(t, now) {
     t.due && !t.done && (state === 'today' ? 'Today' : shortDate(t.due)),
     t.repeat && repeatLabel(t.repeat).toLowerCase(),
     t.list,
+    Number(t.pay) > 0 && `pays ${money(t.pay)}`,
     t.done && t.doneOn && `done ${shortDate(t.doneOn)}`,
   ].filter(Boolean);
   return h(
@@ -88,7 +91,7 @@ function renderTask(t, now) {
           type: 'checkbox',
           checked: !!t.done,
           'aria-label': `${t.done ? 'Not done' : 'Done'}: ${t.title}`,
-          onchange: () => { db.put('task', t.done ? { ...t, done: false, doneOn: '' } : completeTask(t, now)); rerender(); },
+          onchange: () => { if (t.done) db.put('task', { ...t, done: false, doneOn: '' }); else tickTask(t, now); rerender(); },
         }),
         h('span', {}, h('span', { class: 'task-title' }, t.title), state === 'overdue' && h('span', { class: 'badge' }, 'Overdue'), notes.length > 0 && h('div', { class: 'muted small' }, notes.join(' · ')))
       ),
@@ -97,6 +100,8 @@ function renderTask(t, now) {
     editingId === t.id && [
       h('label', { class: 'field' }, h('span', {}, 'What'), h('input', { type: 'text', value: t.title, data: { key: `title-${t.id}` }, onchange: (e) => update({ title: e.target.value.trim() || t.title }) })),
       optionFields(t, update, t.id),
+      // Only a parent sets what a chore pays.
+      session.role === 'member' && numberField('Pays (allowance, when given to someone)', t.pay || '', (v) => update({ pay: v || 0 }), { placeholder: 'Nothing' }),
       h('button', { class: 'link danger', onclick: () => { db.remove(t.id); editingId = null; rerender(); } }, 'Remove'),
     ]
   );

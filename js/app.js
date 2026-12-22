@@ -17,17 +17,20 @@ import { renderAsk } from './views/ask.js';
 import { renderPasswords } from './views/passwords.js';
 import { renderDisplay, startDisplay } from './views/display.js';
 import { calendarForDisplay } from './views/calendar.js';
+import { renderAllowance } from './views/allowance.js';
+import { renderKidHome } from './views/kid.js';
+import { session } from './session.js';
 import { renderSideJob, sideJobSettings } from './views/sidejob.js';
 import { renderReports, recordSnapshot } from './views/reports.js';
 import { renderBackup } from './views/backup.js';
 import { renderAlerts } from './views/alerts.js';
 import { refreshBank, syncBank, resumeBankLink } from './views/bank.js';
 
-// Every page in the app: [id, name, what draws it, group].
+// Every page a parent's login has: [id, name, what draws it, group].
 // A page with a group shares one tab on a phone ("Money" or "More") and
 // is picked from a row of buttons at the top of the page. On a wide
 // screen there's room for all of them in the sidebar.
-const PAGES = [
+const ALL_PAGES = [
   ['overview', () => 'Home', renderOverview],
   ['budget', () => 'Budget', renderBudget, 'money'],
   ['tx', () => 'Transactions', renderTransactions, 'money'],
@@ -38,6 +41,7 @@ const PAGES = [
   ['tasks', () => 'To do', renderTasks],
   ['ask', () => 'Ask', renderAsk],
   ['calendar', () => 'Calendar', renderCalendar, 'more'],
+  ['allowance', () => 'Allowance', renderAllowance, 'more'],
   ['docs', () => 'Documents', renderDocs, 'more'],
   ['passwords', () => 'Passwords', renderPasswords, 'more'],
   ['reports', () => 'Reports', renderReports, 'more'],
@@ -45,6 +49,13 @@ const PAGES = [
   ['alerts', () => 'Alerts', renderAlerts, 'more'],
   ['backup', () => 'Backup', renderBackup, 'more'],
 ];
+// A kid's login has just these. The database refuses it everything else.
+const KID_PAGES = [
+  ['overview', () => 'Home', renderKidHome],
+  ['tasks', () => 'To do', renderTasks],
+  ['calendar', () => 'Calendar', renderCalendar],
+];
+let PAGES = ALL_PAGES;
 const GROUPS = { money: 'Money', more: 'More' };
 const page = (id) => PAGES.find((p) => p[0] === id) || PAGES[0];
 // The page each group last showed, so its tab goes back to it.
@@ -177,10 +188,11 @@ async function openApp() {
   try {
     if (!(await db.isMember())) {
       // Not family, but it may be the kitchen display's own login.
-      if (await db.isViewer()) {
+      const limited = await db.viewer();
+      if (limited) {
         calendarForDisplay();
         await db.sync();
-        return showDisplay();
+        return limited.name ? showKid(limited.name) : showDisplay();
       }
       return showMessage('Not set up yet', "This login isn't on the family list. Add its email in supabase/setup-finance.sql and run that in Supabase.");
     }
@@ -210,7 +222,21 @@ async function openApp() {
   setTimeout(recordSnapshot, 20000);
 }
 
+// A kid's login: a short list of pages, and nothing about money.
+function showKid(name) {
+  session.role = 'kid';
+  calendarForDisplay(); // the calendar by its labels; connecting calendars is for parents
+  session.name = name;
+  PAGES = KID_PAGES;
+  open = true;
+  view = 'overview';
+  document.body.classList.remove('signed-out');
+  document.body.classList.add('kid');
+  render();
+}
+
 function showDisplay() {
+  session.role = 'display';
   display = true;
   open = true;
   document.body.classList.remove('signed-out');
@@ -226,6 +252,8 @@ async function start() {
   const user = await db.start();
   if (!db.configured) {
     if (display) return showDisplay();
+    const kid = new URLSearchParams(location.search).get('kid');
+    if (kid) return showKid(kid);
     open = true;
     view = db.all('envelope').length > 0 ? 'overview' : 'budget';
     recordSnapshot();
