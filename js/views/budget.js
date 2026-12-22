@@ -3,6 +3,7 @@
 import { h, money, num, numberField, rerender, goTo } from '../ui.js';
 import { today, addDays, weekStart, budgetFor, monthlyTargets, goalStatus, expectedIncome, neededLater, mergeEnvelope } from '../money.js';
 import { budgetMode, setBudgetMode, budgetPeriod, activeBills } from './shared.js';
+import { renderFund } from './fund.js';
 import * as db from '../db.js';
 
 let cursor = today(); // any date inside the week or month on screen
@@ -468,6 +469,8 @@ const monthly = budgetMode() === 'month';
   return [
     nav,
     summary,
+    // The paycheck plan belongs to today, so it only shows on the current week or month.
+    isNow && !editing && renderFund(budget),
     todo,
     !editing &&
       h(

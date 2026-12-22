@@ -14,6 +14,10 @@ transactions, a debt payoff planner, and a grocery price planner.
   reaches $0. Unspent money stays in its envelope and carries forward. Groups
   collapse to a one-line total, and envelopes with nothing going on are
   tucked away until you ask for them.
+  When a paycheck lands, **Fund this paycheck** suggests an amount for each
+  envelope: bills are set aside a little each payday so the money is there
+  when they come due, and one button assigns the lot. Whatever is left gets
+  a few ideas (extra toward debt, a savings goal, a subscription that went up).
 - **Transactions**: add spending by hand or import a bank's CSV file. The app
   remembers which envelope each payee goes in, and re-importing a file skips
   rows it already has. One purchase can be split across several envelopes.

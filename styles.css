@@ -685,3 +685,9 @@ details.day > summary + .tx { border-top: none; margin-top: 0; padding-top: 4px;
 .chips.usual { gap: 6px; }
 
 .plan-lines { margin: 8px 0; padding-left: 20px; display: grid; gap: 4px; font-size: 0.92rem; }
+
+/* ---------- Fund this paycheck ---------- */
+.fund .fund-line { align-items: flex-start; padding: 7px 0; }
+.fund .fund-line + .fund-line { border-top: 1px solid var(--line); }
+.fund .fund-line button { flex: none; }
+.fund .badge { margin-left: 8px; }
