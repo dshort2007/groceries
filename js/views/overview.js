@@ -8,6 +8,7 @@ import { bankSummary } from './bank.js';
 import { budgetPeriod } from './shared.js';
 import { when, span, SETTINGS_ID, debtStrategy, planPayment } from './debts.js';
 import { dinnerOn } from './meals.js';
+import { todoToday } from './tasks.js';
 import { openSection } from './more.js';
 import * as db from '../db.js';
 
@@ -303,6 +304,18 @@ export function renderOverview() {
       h('div', { class: 'tx-line' }, h('span', {}, h('span', { class: 'muted small' }, 'Dinner tonight'), h('h2', {}, dinner.meal)), dinner.cook && h('span', { class: 'muted small' }, `${dinner.cook} is cooking`))
     );
 
+  // What's on the to-do list for today, or overdue.
+  const todo = todoToday();
+  const toDo =
+    todo.length > 0 &&
+    h(
+      'button',
+      { class: 'card payday', onclick: () => { openSection('tasks'); goTo('more'); } },
+      h('div', { class: 'list-head' }, h('span', { class: 'muted small' }, 'To do today'), h('span', { class: 'muted small' }, String(todo.length))),
+      todo.slice(0, 4).map((t) => h('div', { class: 'tx-line' }, h('span', {}, t.title, t.due < d.now && h('span', { class: 'badge' }, 'Overdue')), t.who && h('span', { class: 'muted small' }, t.who))),
+      todo.length > 4 && h('div', { class: 'muted small' }, `and ${todo.length - 4} more`)
+    );
+
   const hour = new Date().getHours();
   const hero = h(
     'div',
@@ -315,6 +328,7 @@ export function renderOverview() {
   return [
     hero,
     tonight,
+    toDo,
     h(
       'div',
       { class: 'tiles' },

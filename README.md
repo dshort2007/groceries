@@ -46,6 +46,10 @@ transactions, a debt payoff planner, and a grocery price planner.
   store, with amounts ("2 lb ground beef"), and anything not already on the
   grocery list can be added to it in one tap. Tonight's dinner shows on the
   Overview.
+- **More > To do**: the family's to-do list. One-off jobs, chores that come
+  round every week, and upkeep like the air filter or an oil change, each
+  with an optional person, date and list. Ticking off something that
+  repeats moves it to its next date. What's due today shows on the Overview.
 - **More > Reports**: income against spending by month and by year, where
   the money went compared with usual, the biggest payees, bills that don't
   come every month, and net worth over time.
