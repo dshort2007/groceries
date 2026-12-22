@@ -143,6 +143,14 @@ family's data, never in this repository.
      Integrate calendar, and copy the "Secret address in iCal format".
 3. In the app: **More > Calendar > Connect a calendar**, and paste the link.
 
+### An event that shouldn't be there
+
+Tap an event's title on the Calendar page to see how it's written in the
+calendar it came from. **Hide from the hub** hides it (every date, if it
+repeats) without touching the calendar; it's listed under Calendars with
+**Show again**. For a display-only login to hide it too, redeploy the
+`calendar` function.
+
 ## Documents (optional)
 
 Files are kept in a private storage folder on Supabase that only the
@@ -177,17 +185,9 @@ Anthropic's Claude and shows the answer. Two things to know first:
    deploy.
 4. In the app: the **Ask** tab.
 
-### An event that shouldn't be there
-
-Tap an event's title on the Calendar page to see how it's written in the
-calendar it came from. **Hide from the hub** hides it (every date, if it
-repeats) without touching the calendar; it's listed under Calendars with
-**Show again**. For a display-only login to hide it too, redeploy the
-`calendar` function.
-
 ### Family notifications
 
-If notifications are set up (see above), redeploy the `notify` function
+If notifications are set up (see Notifications below), redeploy the `notify` function
 with the current `supabase/functions/notify/index.ts` to add:
 
 - to the morning summary: today's to-dos, dinner, chores waiting for
