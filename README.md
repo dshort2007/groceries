@@ -41,6 +41,11 @@ transactions, a debt payoff planner, and a grocery price planner.
   brand versus store brand, remembers how prices have moved, finds the
   cheapest plan across stores, and turns it into a checklist for shopping.
   Kroger-family stores can look prices up automatically.
+- **More > Meals**: a week of dinners and who's cooking, with breakfast and
+  lunch if you switch them on. Each meal remembers what it needs from the
+  store, with amounts ("2 lb ground beef"), and anything not already on the
+  grocery list can be added to it in one tap. Tonight's dinner shows on the
+  Overview.
 - **More > Reports**: income against spending by month and by year, where
   the money went compared with usual, the biggest payees, bills that don't
   come every month, and net worth over time.
