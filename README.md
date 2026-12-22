@@ -177,6 +177,14 @@ Anthropic's Claude and shows the answer. Two things to know first:
    deploy.
 4. In the app: the **Ask** tab.
 
+### An event that shouldn't be there
+
+Tap an event's title on the Calendar page to see how it's written in the
+calendar it came from. **Hide from the hub** hides it (every date, if it
+repeats) without touching the calendar; it's listed under Calendars with
+**Show again**. For a display-only login to hide it too, redeploy the
+`calendar` function.
+
 ## Kitchen display (optional)
 
 A board for a tablet on the wall or counter: the next few days on the
