@@ -22,12 +22,13 @@ const CACHE = 'calendar-v1';
 const BACK = 31; // days of history kept
 const AHEAD = 180; // days ahead kept
 const STALE_MS = 15 * 60 * 1000;
-const COLORS = ['#1f7a5a', '#2563a8', '#a8452b', '#7a4fa3', '#a37b12', '#0f7f8c'];
+const COLORS = ['#1f7a5a', '#2563a8', '#a8452b', '#7a4fa3', '#a37b12', '#0f7f8c', '#c2378a', '#d9631e', '#5b6b7a', '#3d9a3d'];
 
 let start = today(); // first of the seven days on screen
 let loading = false;
 let problem = ''; // why the last refresh failed, if it did
 let adding = null; // the "connect a calendar" form, while it's open
+let coloring = null; // the calendar whose colour is being picked
 let displayOnly = false; // a display login: it can't see the calendar records
 export const calendarForDisplay = () => { displayOnly = true; };
 
@@ -139,6 +140,14 @@ function renderDay(date, events, hub, now) {
   );
 }
 
+// A row of colours to choose from.
+const swatches = (current, pick) =>
+  h(
+    'div',
+    { class: 'cal-swatches', role: 'group', 'aria-label': 'Colour' },
+    COLORS.map((c) => h('button', { type: 'button', class: 'cal-swatch' + (c === current ? ' on' : ''), style: `background:${c}`, 'aria-label': `Colour ${COLORS.indexOf(c) + 1}`, 'aria-pressed': String(c === current), onclick: () => pick(c) }))
+  );
+
 // The list of connected calendars, and the form to connect another.
 function renderFeeds(list, errors) {
   const form =
@@ -153,7 +162,7 @@ function renderFeeds(list, errors) {
           if (!adding.name.trim()) adding.error = 'Give it a name, like "Dad work".';
           else if (!url) adding.error = "That doesn't look like a calendar link. It should start with https:// or webcal://.";
           else {
-            db.put('calfeed', { name: adding.name.trim(), who: adding.who.trim(), url, color: COLORS[list.length % COLORS.length], sort: Date.now() });
+            db.put('calfeed', { name: adding.name.trim(), who: adding.who.trim(), url, color: adding.color, sort: Date.now() });
             adding = null;
             localStorage.removeItem(CACHE); // fetch everything again, with the new one
             db.sync().then(refresh);
@@ -168,6 +177,7 @@ function renderFeeds(list, errors) {
         h('label', { class: 'field' }, h('span', {}, 'Whose'), h('input', { type: 'text', value: adding.who, placeholder: 'Optional', data: { key: 'cal-who' }, oninput: (e) => (adding.who = e.target.value) }))
       ),
       h('label', { class: 'field' }, h('span', {}, 'Calendar link'), h('input', { type: 'text', inputmode: 'url', value: adding.url, placeholder: 'https://… or webcal://…', autocapitalize: 'off', autocomplete: 'off', data: { key: 'cal-url' }, oninput: (e) => (adding.url = e.target.value) })),
+      h('div', { class: 'field' }, h('span', {}, 'Colour'), swatches(adding.color, (c) => { adding.color = c; rerender(); })),
       adding.error && h('p', { class: 'warn small' }, adding.error),
       h('div', { class: 'button-row' }, h('button', { type: 'submit', class: 'primary' }, 'Connect'), h('button', { type: 'button', onclick: () => { adding = null; rerender(); } }, 'Cancel')),
       h(
@@ -184,16 +194,25 @@ function renderFeeds(list, errors) {
   return h(
     'div',
     { class: 'card' },
-    h('div', { class: 'list-head' }, h('h2', {}, 'Calendars'), !adding && h('button', { class: 'link', onclick: () => { adding = { name: '', who: '', url: '', error: '' }; rerender(); } }, 'Connect a calendar')),
+    h('div', { class: 'list-head' }, h('h2', {}, 'Calendars'), !adding && h('button', { class: 'link', onclick: () => { adding = { name: '', who: '', url: '', error: '', color: COLORS.find((c) => !list.some((f) => f.color === c)) || COLORS[list.length % COLORS.length] }; rerender(); } }, 'Connect a calendar')),
     list.length === 0 && !adding && h('p', { class: 'muted' }, "Connect the family's calendars to see everyone's week in one place. Bills, paydays, to-dos and dinner are already here."),
-    list.map((f) =>
+    list.map((f) => [
       h(
         'div',
         { class: 'tx-line cal-feed' },
-        h('span', {}, h('span', { class: 'cal-dot', style: `background:${f.color || COLORS[0]}`, 'aria-hidden': 'true' }), ' ', f.name, f.who && h('span', { class: 'muted small' }, ' · ' + f.who), errors[f.id] && h('div', { class: 'warn small' }, errors[f.id])),
+        h(
+          'span',
+          {},
+          h('button', { class: 'cal-dot pick', style: `background:${f.color || COLORS[0]}`, 'aria-label': `Change the colour of ${f.name}`, 'aria-expanded': String(coloring === f.id), onclick: () => { coloring = coloring === f.id ? null : f.id; rerender(); } }),
+          ' ',
+          f.name,
+          f.who && h('span', { class: 'muted small' }, ' · ' + f.who),
+          errors[f.id] && h('div', { class: 'warn small' }, errors[f.id])
+        ),
         h('button', { class: 'link', onclick: () => { if (confirm(`Disconnect "${f.name}"? Its events leave this page; the calendar itself isn't touched.`)) { db.remove(f.id); rerender(); } } }, 'Disconnect')
-      )
-    ),
+      ),
+      coloring === f.id && swatches(f.color || COLORS[0], (c) => { db.put('calfeed', { ...f, color: c }); coloring = null; rerender(); }),
+    ]),
     form
   );
 }
