@@ -9,7 +9,6 @@ import { budgetPeriod } from './shared.js';
 import { when, span, SETTINGS_ID, debtStrategy, planPayment } from './debts.js';
 import { dinnerOn } from './meals.js';
 import { todoToday } from './tasks.js';
-import { openSection } from './more.js';
 import * as db from '../db.js';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -300,7 +299,7 @@ export function renderOverview() {
     dinner &&
     h(
       'button',
-      { class: 'card payday', onclick: () => { openSection('meals'); goTo('more'); } },
+      { class: 'card payday', onclick: () => goTo('meals') },
       h('div', { class: 'tx-line' }, h('span', {}, h('span', { class: 'muted small' }, 'Dinner tonight'), h('h2', {}, dinner.meal)), dinner.cook && h('span', { class: 'muted small' }, `${dinner.cook} is cooking`))
     );
 
@@ -310,7 +309,7 @@ export function renderOverview() {
     todo.length > 0 &&
     h(
       'button',
-      { class: 'card payday', onclick: () => { openSection('tasks'); goTo('more'); } },
+      { class: 'card payday', onclick: () => goTo('tasks') },
       h('div', { class: 'list-head' }, h('span', { class: 'muted small' }, 'To do today'), h('span', { class: 'muted small' }, String(todo.length))),
       todo.slice(0, 4).map((t) => h('div', { class: 'tx-line' }, h('span', {}, t.title, t.due < d.now && h('span', { class: 'badge' }, 'Overdue')), t.who && h('span', { class: 'muted small' }, t.who))),
       todo.length > 4 && h('div', { class: 'muted small' }, `and ${todo.length - 4} more`)

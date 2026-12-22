@@ -1,7 +1,7 @@
 {
-  "name": "Family Budget",
-  "short_name": "Budget",
-  "description": "A private family budget: envelopes, bills, debts and groceries.",
+  "name": "DCHome Hub",
+  "short_name": "DCHome",
+  "description": "A private family hub: money, groceries, meals and things to do.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

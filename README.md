@@ -1,11 +1,11 @@
-# Family Budget
+# DCHome Hub
 
 A private budgeting app for one household: a weekly envelope budget,
 transactions, a debt payoff planner, and a grocery price planner.
 
 ## What it does
 
-- **Overview**: where things stand today (cash, money left to assign, bills
+- **Home**: where things stand today (cash, money left to assign, bills
   due, debt), a list of loose ends that each link to where you fix them,
   this month's spending against plan, and a few observations.
 - **Budget**: zero-based envelope budgeting, by the week (starting Friday)
@@ -36,20 +36,20 @@ transactions, a debt payoff planner, and a grocery price planner.
   (avalanche), and the debts listed in the order that plan pays them off.
   Each shows its next bill, flags a bill below the minimum, and comes down
   as payments are recorded from its envelope.
-- **More > Groceries**: a shared grocery list with prices at each store.
+- **Groceries**: a shared grocery list with prices at each store.
   Compares what you'd actually pay (and the price per unit), handles name
   brand versus store brand, remembers how prices have moved, finds the
   cheapest plan across stores, and turns it into a checklist for shopping.
   Kroger-family stores can look prices up automatically.
-- **More > Meals**: a week of dinners and who's cooking, with breakfast and
+- **Meals**: a week of dinners and who's cooking, with breakfast and
   lunch if you switch them on. Each meal remembers what it needs from the
   store, with amounts ("2 lb ground beef"), and anything not already on the
   grocery list can be added to it in one tap. Tonight's dinner shows on the
-  Overview.
-- **More > To do**: the family's to-do list. One-off jobs, chores that come
+  Home page.
+- **To do**: the family's to-do list. One-off jobs, chores that come
   round every week, and upkeep like the air filter or an oil change, each
   with an optional person, date and list. Ticking off something that
-  repeats moves it to its next date. What's due today shows on the Overview.
+  repeats moves it to its next date. What's due today shows on the Home page.
 - **More > Reports**: income against spending by month and by year, where
   the money went compared with usual, the biggest payees, bills that don't
   come every month, and net worth over time.
@@ -58,9 +58,10 @@ transactions, a debt payoff planner, and a grocery price planner.
 - **More > Side business**: log each job and see how it divides between the
   business, family savings and personal pay, by percentages you set.
 
-On a phone the tabs sit along the bottom. On a wide screen (an iPad on its
-side, or a computer) they become a sidebar that lists every section, and the
-Overview spreads into two columns.
+On a phone there are six tabs along the bottom: Home, Money (Budget,
+Transactions, Bills and Debts), Groceries, Meals, To do and More. On a wide
+screen (an iPad on its side, or a computer) they become a sidebar that lists
+every page, and the Home page spreads into two columns.
 
 Each family member signs in with their own login. Changes sync between
 devices within about 15 seconds, and each envelope, transaction or debt syncs
@@ -105,13 +106,13 @@ Then use **Transactions > Bank connections** in the app.
    `KROGER_CLIENT_SECRET`.
 3. **Supabase > Edge Functions**: create a function named `kroger`, paste in
    `supabase/functions/kroger/index.ts`, turn off "Verify JWT", and deploy.
-4. In the app: **More > Groceries > Stores**, open your Kroger store, and use
+4. In the app: **Groceries > Stores**, open your Kroger store, and use
    "Look up prices from Kroger" to pick the location.
 
 ## Prices from a cart screenshot
 
 The grocery list can take prices from a screenshot of an online cart without
-any setup: under **More > Groceries > List**, "Add prices from a cart
+any setup: under **Groceries > List**, "Add prices from a cart
 screenshot" copies instructions to give a chatbot you already use (ChatGPT,
 Claude...) along with the screenshot, and reads the reply you paste back.
 
