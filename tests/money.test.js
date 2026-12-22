@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { weekStart, addDays, addMonths, budgetFor, payoffPlan, readBankCsv, parseCsv, payeeKey, parts, accountBalances, dueAfter, debtStatus, monthlyTargets, billEstimate, findPayment, splitJob, billMonthly, occurrences, paycheckPlan, goalStatus, monthsEnding, monthlyReport, periodOf, suggestBills, priceChanges, netWorth, expectedIncome, untilPayday, neededLater, firstShortfall, pickEnvelope, rememberChoice, mergeEnvelope, applyPlan } from '../js/money.js';
+import { weekStart, addDays, addMonths, budgetFor, payoffPlan, readBankCsv, parseCsv, payeeKey, parts, accountBalances, dueAfter, debtStatus, monthlyTargets, billEstimate, findPayment, splitJob, billMonthly, occurrences, paycheckPlan, goalStatus, monthsEnding, monthlyReport, periodOf, suggestBills, priceChanges, netWorth, expectedIncome, untilPayday, neededLater, firstShortfall, pickEnvelope, rememberChoice, mergeEnvelope, applyPlan, fundingPlan } from '../js/money.js';
 
 test('weeks start on Friday', () => {
   assert.equal(weekStart('2026-11-27'), '2026-11-27'); // a Friday
@@ -652,4 +652,72 @@ test('a changes plan is applied to the data as it is now, skipping what no longe
   // Running the same plan again on the result changes nothing more.
   const after = Object.fromEntries(Object.entries(data).map(([kind, list]) => [kind, list.map((r) => final(r.id) || r)]));
   assert.equal(applyPlan(after, plan).changes.length, 0);
+});
+
+// ---------- Funding a paycheck ----------
+
+test('a paycheck is spread so each bill is covered by its due date', () => {
+  // $1,000 every two weeks, paid Friday Dec 25. Later paydays: Jan 8, 22...
+  const paychecks = [{ name: 'Church', amount: 1000, nextDate: '2026-12-25', days: 14 }];
+  const envelopes = [{ id: 'ins', name: 'Insurance' }, { id: 'rent', name: 'Rent' }, { id: 'groc', name: 'Groceries', plan: 650 }, { id: 'trip', name: 'Trip', goalAmount: 400, goalDate: '2027-02-19' }, { id: 'old', name: 'Old', plan: 50, archived: true }];
+  const bills = [
+    // Six paydays (Dec 25 to Mar 5) before it's due on Mar 15: $100 each.
+    { id: 'i', name: 'Car insurance', envelopeId: 'ins', amount: 600, nextDue: '2027-03-15', every: 6 },
+    // Due before the next payday, and half is already set aside.
+    { id: 'r', name: 'Rent', envelopeId: 'rent', amount: 800, nextDue: '2027-01-01', every: 1 },
+  ];
+  const plan = fundingPlan({ envelopes, bills, paychecks, have: new Map([['rent', 400]]), pool: 1000, now: '2026-12-26' });
+  const line = (id) => plan.lines.find((l) => l.envelopeId === id);
+  assert.equal(plan.payday.date, '2026-12-25');
+  assert.equal(plan.next.date, '2027-01-08');
+  assert.equal(line('ins').amount, 100);
+  assert.equal(line('ins').paydays, 6);
+  // Rent: $400 still needed for Jan 1; February's is two paydays further on
+  // and asks for less, so January sets the amount.
+  assert.equal(line('rent').amount, 400);
+  assert.equal(line('rent').urgent, 400);
+  // Groceries: 26 paydays a year is $2,166.67 a month, so one is 6/13 of it.
+  assert.equal(line('groc').amount, 300);
+  // Trip: five paydays before Feb 19.
+  assert.equal(line('trip').amount, 80);
+  assert.equal(line('old'), undefined);
+  assert.equal(plan.total, 880);
+  assert.equal(plan.left, 120);
+  assert.equal(plan.short, 0);
+  // What's due before the next payday is listed first.
+  assert.equal(plan.lines[0].envelopeId, 'rent');
+});
+
+test('when a paycheck falls short, the soonest bills are funded first', () => {
+  const paychecks = [{ name: 'Church', amount: 1000, nextDate: '2026-12-25', days: 14 }];
+  const envelopes = [{ id: 'ins', name: 'Insurance' }, { id: 'rent', name: 'Rent' }, { id: 'groc', name: 'Groceries', plan: 650 }];
+  const bills = [
+    { id: 'i', name: 'Car insurance', envelopeId: 'ins', amount: 600, nextDue: '2027-03-15', every: 6 },
+    { id: 'r', name: 'Rent', envelopeId: 'rent', amount: 800, nextDue: '2027-01-01', every: 1 },
+  ];
+  const plan = fundingPlan({ envelopes, bills, paychecks, have: new Map(), pool: 1000, now: '2026-12-25' });
+  const line = (id) => plan.lines.find((l) => l.envelopeId === id);
+  assert.equal(line('rent').amount, 800);
+  assert.equal(line('groc').amount, 200); // wanted 300
+  assert.equal(line('groc').short, 100);
+  assert.equal(line('ins').amount, 0);
+  assert.equal(plan.short, 200);
+  assert.equal(plan.left, 0);
+});
+
+test('funding plan: overdue bills, two earners, and no payday yet', () => {
+  const envelopes = [{ id: 'elec', name: 'Electric' }, { id: 'ins', name: 'Insurance' }];
+  const bills = [
+    { id: 'e', name: 'Electric', envelopeId: 'elec', amount: 90, nextDue: '2026-12-20', every: 1 },
+    { id: 'i', name: 'Insurance', envelopeId: 'ins', amount: 300, nextDue: '2027-01-20', every: 12 },
+  ];
+  // A $1,000 paycheck today and a $2,000 one on Jan 8: the smaller one
+  // carries a third of the insurance.
+  const paychecks = [{ name: 'A', amount: 1000, nextDate: '2026-12-25', days: 28 }, { name: 'B', amount: 2000, nextDate: '2027-01-08', days: 28 }];
+  const plan = fundingPlan({ envelopes, bills, paychecks, have: new Map(), pool: 1000, now: '2026-12-25' });
+  const line = (id) => plan.lines.find((l) => l.envelopeId === id);
+  assert.equal(line('elec').amount, 90); // overdue: all of it, now
+  assert.equal(line('ins').amount, 100);
+  assert.equal(fundingPlan({ envelopes, bills, paychecks: [{ name: 'A', amount: 1000, nextDate: '2027-02-01', every: 1, starts: '2027-02-01' }], have: new Map(), pool: 0, now: '2026-12-25' }), null);
+  assert.equal(fundingPlan({ envelopes, bills, paychecks: [], have: new Map(), pool: 500, now: '2026-12-25' }), null);
 });

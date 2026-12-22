@@ -907,3 +907,117 @@ export function applyPlan(data, plan) {
   }
   return { changes: [...changed.values()], lines };
 }
+
+// ---------- Funding a paycheck ----------
+
+// When a paycheck lands, how much of it should go into each envelope so
+// the money is there when each bill comes around.
+//
+// The idea is to set money aside evenly instead of all at once: a $600
+// bill six paydays away asks for about $100 from each of them. Bigger
+// paychecks carry a bigger share. An envelope that's behind catches up:
+// whatever its bills still need is spread over the paydays left.
+//   - An envelope that pays bills: enough to stay on track for every bill
+//     in the coming year, counting what it already holds.
+//   - An envelope with a monthly target (groceries, gas): this paycheck's
+//     share of a month's pay, of that target.
+//   - An envelope saving toward a goal with a date: spread over the paydays
+//     before that date.
+// `have` maps envelope id -> what's already set aside in it. `pool` is the
+// money there is to hand out. When it won't stretch, bills due before the
+// next payday come first, then everyday spending, then bills further off
+// (soonest first), then goals; anything unmet is reported as `short`.
+// Returns null until a payday has come around.
+export function fundingPlan({ envelopes, bills, paychecks, have, pool, now }) {
+  const horizon = addDays(now, 366);
+  const byDate = new Map();
+  for (const p of paychecks) {
+    if (!(Number(p.amount) > 0) || (!p.nextDate && !p.monthDays?.length)) continue;
+    for (const date of occurrences(p.nextDate || now, p, addDays(now, -35), horizon)) {
+      if ((p.starts && date < p.starts) || (p.ends && date > p.ends)) continue;
+      const day = byDate.get(date) || byDate.set(date, { date, amount: 0, names: [] }).get(date);
+      day.amount += Number(p.amount);
+      day.names.push(p.name);
+    }
+  }
+  const paydays = [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+  const current = paydays.filter((p) => p.date <= now).at(-1);
+  if (!current) return null;
+  const later = paydays.filter((p) => p.date > now);
+  const next = later[0] || null;
+  // This paycheck's share of all the pay arriving by a date, and how many
+  // paydays that is (this one included). A bill due on a payday is left
+  // for that paycheck to help with, as elsewhere in the app.
+  const through = (date) => later.filter((p) => p.date <= date);
+  const share = (date) => current.amount / (current.amount + through(date).reduce((sum, p) => sum + p.amount, 0));
+  // A typical month's pay: a year of paydays, divided by twelve.
+  const yearEnd = addDays(current.date, 363);
+  const monthlyPay = paydays.filter((p) => p.date >= current.date && p.date <= yearEnd).reduce((sum, p) => sum + p.amount, 0) / 12;
+
+  const lines = [];
+  for (const e of envelopes) {
+    if (e.archived) continue;
+    const held = Number(have.get(e.id)) || 0;
+    const line = { envelopeId: e.id, name: e.name, need: 0, urgent: 0, held: round2(Math.max(0, held)) };
+    const due = [];
+    for (const b of bills) {
+      const amount = Number(b.amount) || 0;
+      if (b.envelopeId !== e.id || !b.nextDue || amount <= 0) continue;
+      if (b.nextDue < now) due.push({ date: b.nextDue, amount, name: b.name });
+      for (const date of occurrences(b.nextDue, b, now, horizon)) if (date >= b.nextDue) due.push({ date, amount, name: b.name });
+    }
+    if (due.length > 0) {
+      due.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      let owed = 0; // everything due up to this point, less what's held
+      let soon = 0; // the part due before the next payday
+      due.forEach((d, i) => {
+        owed += d.amount;
+        if (!next || d.date < next.date) soon += d.amount;
+        const ask = (owed - held) * (d.date <= now ? 1 : share(d.date));
+        if (ask > line.need + 0.004) {
+          // Remember which bill set the pace, for explaining the amount.
+          Object.assign(line, { need: ask, kind: 'bill', date: d.date, total: round2(owed), billName: d.name, payments: i + 1, paydays: d.date <= now ? 1 : through(d.date).length + 1 });
+        }
+      });
+      line.urgent = Math.min(line.need, Math.max(0, soon - held));
+    } else {
+      const plan = Number(e.plan) || 0;
+      if (plan > 0 && monthlyPay > 0) {
+        const ask = Math.min((plan * current.amount) / monthlyPay, plan - held);
+        if (ask > 0.004) Object.assign(line, { need: ask, kind: 'spending', total: plan });
+      }
+      const goal = Number(e.goalAmount) || 0;
+      if (goal > held && e.goalDate) {
+        const ask = (goal - held) * (e.goalDate <= now ? 1 : share(e.goalDate));
+        if (ask > line.need + 0.004) Object.assign(line, { need: ask, kind: 'goal', date: e.goalDate, total: goal, paydays: e.goalDate <= now ? 1 : through(e.goalDate).length + 1 });
+      }
+    }
+    line.need = round2(line.need);
+    line.urgent = round2(line.urgent);
+    if (line.need > 0) lines.push({ ...line, amount: 0 });
+  }
+
+  // Hand the money out, most pressing first.
+  let remaining = Math.max(0, Number(pool) || 0);
+  const give = (line, upTo) => {
+    const amount = round2(Math.min(remaining, Math.max(0, upTo - line.amount)));
+    line.amount = round2(line.amount + amount);
+    remaining = round2(remaining - amount);
+  };
+  const byDue = (a, b) => ((a.date || '') < (b.date || '') ? -1 : (a.date || '') > (b.date || '') ? 1 : 0);
+  const rank = { bill: 1, spending: 0, goal: 2 };
+  for (const line of lines.filter((l) => l.urgent > 0).sort(byDue)) give(line, line.urgent);
+  lines.sort((a, b) => (b.urgent > 0) - (a.urgent > 0) || (a.urgent > 0 ? byDue(a, b) : rank[a.kind] - rank[b.kind] || byDue(a, b)));
+  for (const line of lines) give(line, line.need);
+  for (const line of lines) line.short = round2(line.need - line.amount);
+
+  const total = round2(lines.reduce((sum, l) => sum + l.amount, 0));
+  return {
+    payday: { ...current, amount: round2(current.amount) },
+    next: next && { ...next, amount: round2(next.amount) },
+    lines,
+    total,
+    short: round2(lines.reduce((sum, l) => sum + l.short, 0)),
+    left: round2(Math.max(0, Number(pool) || 0) - total),
+  };
+}
