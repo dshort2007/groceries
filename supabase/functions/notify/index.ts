@@ -14,7 +14,7 @@
 // Optional setting (Supabase > Edge Functions > Secrets):
 //   NOTIFY_TZ   the family's time zone, default America/New_York
 
-export const VERSION = 3;
+export const VERSION = 4;
 
 // Where the family's alert choices, and the function's own notes on what it
 // has already told people, are kept among the app's records.
@@ -123,7 +123,7 @@ const dayAfter = (date) => new Date(Date.parse(date) + 86400000).toISOString().s
 
 // The daily summary, from the app's records. Returns { title, body } or
 // null when there's nothing worth interrupting anyone for.
-export function digest(records, today) {
+export function digest(records, today, settings = {}) {
   const of = (kind) => records.filter((r) => r.kind === kind && !r.deleted).map((r) => ({ id: r.id, ...r.data }));
   const bills = of('bill').filter((b) => b.nextDue && !b.paused); // a paused bill is left out
   const tomorrow = dayAfter(today);
@@ -142,15 +142,33 @@ export function digest(records, today) {
   }
   const overspent = of('envelope').filter((e) => !e.archived && (balance.get(e.id) || 0) < -0.004).map((e) => e.name);
 
+  // The family's day: to-dos, dinner, chores to approve, papers expiring.
+  const family = [];
+  if (settings.family !== false) {
+    const tasks = of('task').filter((t) => !t.done && t.due && t.due <= today);
+    const late = tasks.filter((t) => t.due < today).length;
+    if (tasks.length) family.push(`To do today: ${names(tasks.map((t) => (t.who ? `${t.title} (${t.who})` : t.title)))}${late ? `, ${late} overdue` : ''}.`);
+    const dinner = of('dinner').find((d) => d.date === today && (d.slot || 'dinner') === 'dinner' && d.meal);
+    if (dinner) family.push(`Dinner: ${dinner.meal}${dinner.cook ? ` (${dinner.cook})` : ''}.`);
+    const waiting = of('earn').filter((e) => e.status === 'pending');
+    if (waiting.length) family.push(`${plural(waiting.length, 'chore')} waiting for approval.`);
+    const week = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
+    const expiring = of('doc').filter((d) => d.expires && d.expires >= today && d.expires <= week).map((d) => d.name);
+    if (expiring.length) family.push(`Expiring this week: ${names(expiring)}.`);
+  }
+
   const lines = [];
   if (overdue.length) lines.push(`Overdue: ${names(overdue)}.`);
   if (dueToday.length) lines.push(`Due today: ${names(dueToday)}.`);
   if (dueTomorrow.length) lines.push(`Due tomorrow: ${names(dueTomorrow)}.`);
   if (overspent.length) lines.push(`Overspent: ${names(overspent)}.`);
+  lines.push(...family);
   if (lines.length === 0) return null;
 
   const billCount = overdue.length + dueToday.length + dueTomorrow.length;
-  const title = billCount ? `${plural(billCount, 'bill')} need${billCount === 1 ? 's' : ''} attention` : `${plural(overspent.length, 'envelope')} overspent`;
+  // Dinner alone isn't worth a notification of its own.
+  if (!billCount && !overspent.length && family.length === 1 && family[0].startsWith('Dinner:')) return null;
+  const title = !billCount && !overspent.length ? "Today at home" : billCount ? `${plural(billCount, 'bill')} need${billCount === 1 ? 's' : ''} attention` : `${plural(overspent.length, 'envelope')} overspent`;
   return { title, body: lines.join(' ') };
 }
 
@@ -158,6 +176,8 @@ export function digest(records, today) {
 
 export const DEFAULT_ALERTS = {
   summary: true, // the morning summary
+  family: true, // ...including to-dos, dinner and chores to approve
+  chores: true, // a chore ticked off and waiting for approval
   toFile: true, // new bank transactions that need an envelope
   income: true, // money arriving
   large: true, // a big purchase
@@ -240,6 +260,15 @@ export function events(records, state, settings, today) {
     alerts.push({ title: 'Account running low', body: newlyLow.map((a) => `${a.name} is ${a.now < 0 ? 'overdrawn by' : 'down to'} ${dollars(a.now)}.`).join(' ') });
   }
 
+  // ---- Chores ticked off since the last check, waiting for approval ----
+  const pending = of('earn').filter((e) => e.status === 'pending');
+  const told = new Set(state?.earns || []);
+  const newlyDone = pending.filter((e) => !told.has(e.id));
+  next.earns = pending.map((e) => e.id);
+  if (!first && settings.chores && newlyDone.length) {
+    alerts.push({ title: newlyDone.length === 1 ? `${newlyDone[0].who} finished a chore` : `${plural(newlyDone.length, 'chore')} finished`, body: newlyDone.map((e) => `${e.who}: ${e.title} (${dollars(e.amount)})`).join(', ') + '. Approve under Allowance.' });
+  }
+
   return { alerts, state: next };
 }
 
@@ -297,9 +326,9 @@ async function handle(req) {
     const zone = env.NOTIFY_TZ || 'America/New_York';
     const today = localDate(zone);
     const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
-    const records = check(await db.from('records').select('id, kind, data, deleted').in('kind', ['bill', 'envelope', 'assign', 'tx', 'account', 'push', 'settings', 'notifystate']).eq('deleted', false).limit(20000));
+    const records = check(await db.from('records').select('id, kind, data, deleted').in('kind', ['bill', 'envelope', 'assign', 'tx', 'account', 'push', 'settings', 'notifystate', 'task', 'dinner', 'earn', 'doc']).eq('deleted', false).limit(20000));
     const settings = { ...DEFAULT_ALERTS, ...(records.find((r) => r.id === ALERT_SETTINGS)?.data?.alerts || {}) };
-    const summary = digest(records, today);
+    const summary = digest(records, today, settings);
     if (action === 'preview') return reply({ version: VERSION, summary });
 
     // Send to every subscribed device. One that has gone away (the app was

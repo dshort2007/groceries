@@ -147,7 +147,7 @@ const base = [
 test('the first check sends nothing and just takes notes', () => {
   const { alerts, state } = events(base, undefined, DEFAULT_ALERTS, '2026-11-30');
   assert.deepEqual(alerts, []);
-  assert.deepEqual(state, { txMark: 1000, red: [], low: [] });
+  assert.deepEqual(state, { txMark: 1000, red: [], low: [], earns: [] });
 });
 
 test('tells about money arriving, big purchases and transactions to file, once', () => {
@@ -201,4 +201,33 @@ test('quiet hours can run past midnight', () => {
   assert.deepEqual([20, 21, 23, 0, 6, 7, 12].map((h) => isQuiet(h, night)), [false, true, true, true, true, false, false]);
   assert.deepEqual([12, 13, 14, 15].map((h) => isQuiet(h, { quietFrom: 13, quietTo: 15 })), [false, true, true, false]);
   assert.equal(isQuiet(3, { quietFrom: 0, quietTo: 0 }), false); // same hour: no quiet time
+});
+
+test('the morning summary covers the family too, and can leave it out', () => {
+  const records = [
+    rec('task', 't1', { title: 'Trash', who: 'Piper', due: '2026-11-29' }),
+    rec('task', 't2', { title: 'Call the dentist', due: '2026-11-30' }),
+    rec('task', 't3', { title: 'Later', due: '2026-12-05' }),
+    rec('task', 't4', { title: 'Finished', due: '2026-11-30', done: true }),
+    rec('dinner', 'd1', { date: '2026-11-30', slot: 'dinner', meal: 'Tacos', cook: 'Dad' }),
+    rec('earn', 'e1', { who: 'Piper', title: 'Trash', amount: 2, status: 'pending' }),
+    rec('earn', 'e2', { who: 'Piper', title: 'Dishes', amount: 1, status: 'approved' }),
+    rec('doc', 'x1', { name: 'Car registration', expires: '2026-12-03' }),
+  ];
+  assert.deepEqual(digest(records, '2026-11-30', DEFAULT_ALERTS), {
+    title: 'Today at home',
+    body: 'To do today: Trash (Piper), Call the dentist, 1 overdue. Dinner: Tacos (Dad). 1 chore waiting for approval. Expiring this week: Car registration.',
+  });
+  assert.equal(digest(records, '2026-11-30', { ...DEFAULT_ALERTS, family: false }), null);
+  // Dinner on its own isn't worth a notification.
+  assert.equal(digest([records[4]], '2026-11-30', DEFAULT_ALERTS), null);
+});
+
+test('a chore ticked off is announced once', () => {
+  const start = events([], undefined, DEFAULT_ALERTS, '2026-11-30').state;
+  const done = [rec('earn', 'e1', { who: 'Piper', title: 'Trash', amount: 2, status: 'pending' })];
+  const one = events(done, start, DEFAULT_ALERTS, '2026-11-30');
+  assert.deepEqual(one.alerts, [{ title: 'Piper finished a chore', body: 'Piper: Trash ($2.00). Approve under Allowance.' }]);
+  assert.deepEqual(events(done, one.state, DEFAULT_ALERTS, '2026-11-30').alerts, []);
+  assert.deepEqual(events(done, start, { ...DEFAULT_ALERTS, chores: false }, '2026-11-30').alerts, []);
 });

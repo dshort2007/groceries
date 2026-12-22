@@ -185,6 +185,18 @@ repeats) without touching the calendar; it's listed under Calendars with
 **Show again**. For a display-only login to hide it too, redeploy the
 `calendar` function.
 
+### Family notifications
+
+If notifications are set up (see above), redeploy the `notify` function
+with the current `supabase/functions/notify/index.ts` to add:
+
+- to the morning summary: today's to-dos, dinner, chores waiting for
+  approval, and documents expiring within a week;
+- an alert when a kid ticks off a chore that pays.
+
+Both can be switched off under **More > Alerts**. Notifications go to the
+parents' devices; a kid's login can't subscribe.
+
 ## Kids' logins and allowance (optional)
 
 A kid's login shows their day (calendar, dinner, their to-dos, the grocery

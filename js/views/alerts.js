@@ -8,12 +8,12 @@ import { stableId } from '../storage.js';
 import * as db from '../db.js';
 
 // The version of supabase/functions/notify/index.ts this app expects.
-const FUNCTION_VERSION = 3;
+const FUNCTION_VERSION = 4;
 
 // The family's choices about what to be told. Keep the defaults in step
 // with DEFAULT_ALERTS in supabase/functions/notify/index.ts.
 const SETTINGS_ID = '00000000-0000-4000-8000-000000000008';
-const DEFAULTS = { summary: true, toFile: true, income: true, large: true, largeOver: 200, overspent: true, low: true, lowUnder: 100, quietFrom: 21, quietTo: 7 };
+const DEFAULTS = { family: true, chores: true, summary: true, toFile: true, income: true, large: true, largeOver: 200, overspent: true, low: true, lowUnder: 100, quietFrom: 21, quietTo: 7 };
 const choices = () => ({ ...DEFAULTS, ...(db.get(SETTINGS_ID)?.alerts || {}) });
 const choose = (changes) => {
   db.put('settings', { ...db.get(SETTINGS_ID), id: SETTINGS_ID, alerts: { ...choices(), ...changes } });
@@ -35,6 +35,8 @@ function renderChoices() {
     h('h2', {}, 'What to tell us'),
     h('p', { class: 'muted small' }, "These are the family's shared choices. The app checks about once an hour."),
     tick('summary', 'A summary each morning: bills overdue, due today or due tomorrow, and overspent envelopes'),
+    tick('family', "In that summary: today's to-dos, dinner, chores to approve and documents about to expire"),
+    tick('chores', 'A kid ticking off a chore that pays, so you can approve it'),
     tick('income', 'Money arriving (a deposit of $200 or more)'),
     tick('large', 'A purchase over $', amount('largeOver')),
     tick('toFile', 'New bank transactions that need an envelope'),
@@ -194,7 +196,7 @@ export function renderAlerts() {
       h('p', { class: 'muted small' }, 'Each phone and computer is turned on separately, so do this once on every device that should be told.')
     ),
     state.outdated &&
-      h('p', { class: 'card warn' }, 'The "notify" function on Supabase is an older version, so only the morning summary is sent. Paste in the latest supabase/functions/notify/index.ts and deploy to get alerts as things happen.'),
+      h('p', { class: 'card warn' }, 'The "notify" function on Supabase is an older version, so some alerts are missing. Paste in the latest supabase/functions/notify/index.ts and deploy to get alerts as things happen.'),
     renderChoices(),
     h(
       'div',
