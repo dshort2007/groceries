@@ -693,3 +693,5 @@ details.day > summary + .tx { border-top: none; margin-top: 0; padding-top: 4px;
 .fund .badge { margin-left: 8px; }
 .fund-rest { border-top: 1px solid var(--line); padding: 8px 0; }
 .fund-rest summary { cursor: pointer; font-weight: 600; }
+.fund-status { margin: 0 4px 12px; }
+.fund-status button { margin-left: 6px; }

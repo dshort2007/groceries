@@ -93,12 +93,17 @@ export function renderFund(budget) {
   const pending = expectedIncome(paychecks, txs, addDays(now, -3), now, now).reduce((sum, p) => sum + p.amount, 0);
   const pool = round2(budget.leftToAssign + pending);
   const plan = fundingPlan({ envelopes, bills: activeBills(), paychecks, have, pool, now, assignments: db.all('assign'), periodStart: (date) => budgetPeriod(date).start });
-  if (!plan || pool <= 0.004) return null;
+  if (!plan) return null;
 
   const settings = db.get(FUND_SETTINGS) || { id: FUND_SETTINGS };
   const save = (changes) => { db.put('settings', { ...settings, ...changes }); rerender(); };
   const done = settings.funded === plan.payday.date;
-  if (done && settings.ideasHidden === plan.payday.date) return null;
+  // When there's no plan to show, say why in one line, so the card never
+  // just vanishes, and offer the way back.
+  const status = (text, again) =>
+    h('p', { class: 'muted small fund-status' }, `Paycheck plan, ${day(plan.payday.date)}: ${text}` + (plan.next ? ` Next payday ${day(plan.next.date)}.` : ''), again && h('button', { class: 'link', onclick: () => save({ funded: '', ideasHidden: '' }) }, 'Show the plan'));
+  if (pool <= 0.004) return status('everything is assigned, so there\'s nothing left to plan.');
+  if (done && settings.ideasHidden === plan.payday.date) return status(`hidden, with ${money(pool)} still unassigned.`, true);
   const asking = !done && plan.total > 0;
 
   const left = asking ? plan.left : pool;
@@ -115,7 +120,7 @@ export function renderFund(budget) {
   );
 
   if (!asking) {
-    if (list.length === 0) return null;
+    if (list.length === 0) return status(done ? `assigned. ${money(pool)} is still unassigned.` : `every envelope has what it needs for now. ${money(pool)} is still unassigned.`, done);
     return h(
       'div',
       { class: 'card fund' },
